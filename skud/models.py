@@ -8,7 +8,8 @@ class TrackState(str, Enum):
     NEW = "NEW"
     QUEUED = "QUEUED"
     DOWNLOADING = "DOWNLOADING"
-    DOWNLOADED = "DOWNLOADED"
+    DOWNLOADED = "DOWNLOADED"      # a file downloaded by this tool exists
+    IN_REKORDBOX = "IN_REKORDBOX"  # already in the user's Rekordbox library: no download needed
     ARCHIVED = "ARCHIVED"
     UNAVAILABLE = "UNAVAILABLE"
 
@@ -21,6 +22,7 @@ class Playlist:
     description: str = ""
     privacy: str = ""
     item_count: int = 0
+    source: str = "youtube"  # 'youtube' (own account, API) or 'public' (added by URL)
     last_synced_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
 

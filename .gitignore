@@ -15,9 +15,15 @@ client_secrets.json
 token.json
 
 # Database
-yt_mp3.db
-yt_mp3.db-shm
-yt_mp3.db-wal
+*.db
+*.db-shm
+*.db-wal
+*.db.bak*
 
 # Tool caches
 .firecrawl/
+
+# macOS / local artifacts
+.DS_Store
+brag-output/
+

@@ -24,12 +24,13 @@ def sanitize_for_windows(name: str, max_bytes: int = 200) -> str:
     return name or "untitled"
 
 
-def playlist_dir(folder_name: str) -> Path:
+def download_dir() -> Path:
+    """Return the single flat download root folder."""
     cfg = get_config()
-    return cfg.download_root / folder_name
+    return cfg.download_root
 
 
-def incoming_dir(folder_name: str) -> Path:
+def incoming_dir() -> Path:
     """Staging area for in-progress downloads (avoids OneDrive locking partial files)."""
     cfg = get_config()
-    return cfg.download_root / ".incoming" / folder_name
+    return cfg.download_root / ".incoming"

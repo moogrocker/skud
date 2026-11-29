@@ -1,0 +1,579 @@
+import argparse
+import sys
+
+from . import db, sync
+from .config import get_config
+from .models import TrackState
+
+
+def cmd_list_playlists(_args) -> None:
+    playlists = db.get_all_playlists()
+    if not playlists:
+        print("No playlists found. Run 'skud sync' first.")
+        return
+    print(f"\n{len(playlists)} playlists:\n")
+    for i, pl in enumerate(playlists, 1):
+        new_count = db.get_new_tracks_count(pl.id)
+        synced = pl.last_synced_at.strftime("%Y-%m-%d %H:%M") if pl.last_synced_at else "never"
+        flag = f"  [{new_count} NEW]" if new_count else ""
+        tag = "  (public)" if pl.source == "public" else ""
+        print(f"  {i:3}. [{pl.item_count:4} videos]{flag}  {pl.title}{tag}  (last synced: {synced})")
+
+
+def cmd_list_tracks(args) -> None:
+    playlist = db.get_playlist(args.playlist)
+    if playlist is None:
+        print(f"Playlist {args.playlist!r} not found. Run 'skud sync' first.")
+        sys.exit(1)
+
+    tracks = db.get_tracks_for_playlist(args.playlist)
+    state_filter = args.state.upper() if args.state else None
+    if state_filter:
+        tracks = [t for t in tracks if t.state.value == state_filter]
+
+    print(f"\n{playlist.title} — {len(tracks)} tracks:\n")
+    print(f"  {'#':>4}  {'STATE':<12} {'TITLE':<50} {'ARTIST'}")
+    print("  " + "-" * 90)
+    for t in tracks:
+        artist = t.display_artist[:30]
+        title = (t.parsed_title or t.title)[:48]
+        print(f"  {(t.position or 0) + 1:>4}  {t.state.value:<12} {title:<50} {artist}")
+
+
+def cmd_setup(args) -> None:
+    from .setup_wizard import run_cookies_setup, run_google_setup, run_setup
+    if args.google:
+        run_google_setup()
+    elif args.cookies:
+        run_cookies_setup()
+    else:
+        run_setup()
+
+
+def cmd_login(args) -> None:
+    from . import auth
+    from .dirs import token_file
+    print("Authorizing with Google...")
+    auth.login(manual=args.manual, open_browser=not args.no_browser)
+    print(f"Connected. Token saved to {token_file()}.")
+
+
+def cmd_logout(_args) -> None:
+    from . import auth
+    outcome = auth.logout()
+    print({
+        "none": "Not connected; nothing to do.",
+        "revoked": "Disconnected: access revoked at Google and local token deleted.",
+        "removed-locally": (
+            "Local token deleted, but Google could not be reached to revoke it. "
+            "You can revoke it at https://myaccount.google.com/permissions"
+        ),
+    }[outcome])
+
+
+def cmd_whoami(_args) -> None:
+    from .sources.youtube import get_channel_title
+    title = get_channel_title()
+    print(f"Connected to YouTube channel: {title}" if title else "Connected (no YouTube channel found).")
+
+
+def cmd_doctor(_args) -> None:
+    from . import doctor
+    results = doctor.run_checks()
+    print("\nskud doctor\n")
+    print(doctor.format_report(results))
+    failed = [c for c in results if c.status is doctor.Status.FAIL]
+    warned = [c for c in results if c.status is doctor.Status.WARN]
+    print()
+    if failed:
+        print(f"{len(failed)} problem(s) to fix before downloading.")
+        sys.exit(1)
+    print("All good." if not warned else f"Ready, with {len(warned)} warning(s).")
+
+
+def cmd_self_update(_args) -> None:
+    """Upgrade yt-dlp (YouTube breaks old versions often) or the whole tool if installed via uv."""
+    import shutil
+    import subprocess
+    from .dirs import APP_NAME
+
+    if "uv" in sys.prefix.replace("\\", "/").split("/") and shutil.which("uv"):
+        cmd = ["uv", "tool", "upgrade", APP_NAME]
+    else:
+        cmd = [sys.executable, "-m", "pip", "install", "-U", "yt-dlp"]
+    print("Running:", " ".join(cmd))
+    sys.exit(subprocess.call(cmd))
+
+
+def cmd_add(args) -> None:
+    """Track a public/unlisted playlist by URL or ID: no Google account needed."""
+    from .sources.public import parse_playlist_id
+
+    playlist_id = parse_playlist_id(args.url)
+    pl = sync.add_public_playlist(playlist_id)
+    print(f"Tracking: {pl['title']} ({pl['item_count']} videos)")
+    print(f"  {sync.sync_playlist(playlist_id)}")
+    print("\nNext: `skud download-new` to fetch the new tracks.")
+
+
+def cmd_sync(args) -> None:
+    db.ensure_schema()
+    recovered = db.recover_stale_downloads()
+    if recovered:
+        print(f"Recovered {recovered} stale download(s) → QUEUED")
+
+    cfg = get_config()
+    remaining = cfg.daily_quota_units - db.get_quota_used()
+    print(f"Quota remaining today: {remaining}/{cfg.daily_quota_units}")
+
+    if args.playlist:
+        reports = [sync.sync_playlist(args.playlist)]
+    else:
+        from . import auth
+        if not auth.is_connected() and any(p.source == "youtube" for p in db.get_all_playlists()):
+            print("Note: Google account not connected, skipping your own playlists "
+                  "(`skud login` to include them).")
+        print("Fetching playlists...")
+        reports = sync.sync_all_playlists(on_warning=lambda msg: print(f"WARNING: {msg}"))
+
+    for report in reports:
+        print(f"  {report}")
+
+    total_new = sum(r.added for r in reports)
+    total_archived = sum(r.archived for r in reports)
+    print(f"\nDone. {total_new} new track(s) added, {total_archived} archived.")
+
+
+def cmd_download_new(args) -> None:
+    from .downloader import download_hint, download_track
+
+    db.ensure_schema()
+    recovered = db.recover_stale_downloads()
+    if recovered:
+        print(f"Recovered {recovered} stale download(s) → QUEUED")
+
+    from . import doctor
+    blockers = doctor.download_blockers()
+    if blockers:
+        print("Cannot download yet:\n")
+        print(doctor.format_report(blockers))
+        print("\nRun `skud doctor` for the full report.")
+        sys.exit(1)
+
+    # Collect NEW tracks to download
+    if args.playlist:
+        playlist = db.get_playlist(args.playlist)
+        if playlist is None:
+            print(f"Playlist {args.playlist!r} not found. Run sync first.")
+            sys.exit(1)
+        tracks = [t for t in db.get_tracks_for_playlist(args.playlist)
+                  if t.state == TrackState.NEW]
+        playlists_map = {args.playlist: playlist}
+    else:
+        all_playlists = db.get_all_playlists()
+        playlists_map = {pl.id: pl for pl in all_playlists}
+        tracks = []
+        for pl in all_playlists:
+            tracks.extend(
+                t for t in db.get_tracks_for_playlist(pl.id)
+                if t.state == TrackState.NEW
+            )
+
+    if args.limit:
+        tracks = tracks[: args.limit]
+
+    if not tracks:
+        print("No new tracks to download.")
+        return
+
+    print(f"{len(tracks)} track(s) to download.\n")
+
+    ok_count = fail_count = 0
+    any_refused = False
+    for i, track in enumerate(tracks, 1):
+        playlist = playlists_map.get(track.playlist_id)
+        if playlist is None:
+            continue
+
+        def _progress(d):
+            if d["status"] == "downloading":
+                pct = d.get("_percent_str", "?").strip()
+                speed = d.get("_speed_str", "").strip()
+                print(f"\r  {pct}  {speed}    ", end="", flush=True)
+            elif d["status"] == "finished":
+                print()
+
+        print(f"[{i}/{len(tracks)}] {track.title[:60]}  ({playlist.title})")
+        result = download_track(track, playlist, on_progress=_progress)
+
+        if result.ok:
+            print(f"  ✓  {result.file_path.name}")
+            ok_count += 1
+        else:
+            status = "UNAVAILABLE" if result.unavailable else "FAILED"
+            print(f"  ✗  [{status}] {result.error[:100]}")
+            fail_count += 1
+            any_refused = any_refused or "HTTP Error 403" in (result.error or "")
+
+    print(f"\nDone. {ok_count} downloaded, {fail_count} failed.")
+    if any_refused:
+        print("\n" + download_hint(403))
+
+
+def cmd_ban(args) -> None:
+    title_hint = args.title or ""
+    db.ban_playlist(args.id, title_hint)
+    print(f"Banned {args.id!r}  (hint: {title_hint or '—'}). Playlist removed from DB.")
+
+
+def cmd_unban(args) -> None:
+    removed = db.unban_playlist(args.id)
+    if removed:
+        print(f"Unbanned {args.id!r}. It will be tracked on next sync.")
+    else:
+        print(f"Playlist {args.id!r} was not in the ban list.")
+
+
+def cmd_list_banned(_args) -> None:
+    rows = db.get_banned_playlists()
+    if not rows:
+        print("Ban list is empty.")
+        return
+    print(f"\n{len(rows)} banned playlist(s):\n")
+    for row in rows:
+        print(f"  {row['id']}  {row['title_hint'] or '(no hint)'}  (banned {row['banned_at'][:10]})")
+
+
+def _audit_rekordbox_matches(library, threshold: float, *, revert: bool) -> None:
+    """Re-check every track marked 'already in Rekordbox' with the current, stricter matcher.
+
+    Older versions marked a track as owned on a loose name match (a remix could pass for
+    the original). This lists the ones that no longer hold; --revert makes them NEW again.
+    """
+    from .matcher import SAME_NAME_SCORE, closest, find_match
+
+    tracks = [
+        t for pl in db.get_all_playlists() for t in db.get_tracks_for_playlist(pl.id)
+        if t.state == TrackState.IN_REKORDBOX
+    ]
+    if not tracks:
+        print("No track is marked 'already in Rekordbox'. Nothing to audit.")
+        return
+
+    exact = same_name = 0
+    uncertain: list[tuple] = []   # (track, match): only part of the name matches
+    gone: list[tuple] = []        # (track, closest or None): nothing acceptable remains
+    for t in tracks:
+        match = find_match(
+            t.display_title, t.display_artist, library,
+            threshold=threshold, video_id=t.video_id, duration_s=t.duration_s,
+        )
+        if match is None:
+            gone.append((t, closest(t.display_title, t.display_artist, library,
+                                    duration_s=t.duration_s)))
+        elif match.kind == "id":
+            exact += 1
+        elif match.score >= SAME_NAME_SCORE:
+            same_name += 1
+        else:
+            uncertain.append((t, match))
+
+    print(f"Audit of {len(tracks)} track(s) marked 'already in Rekordbox':")
+    print(f"  confirmed by file (same video ID):   {exact}")
+    print(f"  same artist and title (no file ID):  {same_name}   (kept)")
+    print(f"  UNCERTAIN (only part of the name):   {len(uncertain)}")
+    print(f"  NO LONGER MATCH:                     {len(gone)}\n")
+
+    def _line(label: str, artist: str, title: str, note: str = "") -> None:
+        print(f"{label} {artist} – {title}{note}"[:118])
+
+    if uncertain:
+        print("── uncertain " + "─" * 50)
+        for t, m in uncertain:
+            _line("  YT:", t.display_artist, t.display_title)
+            _line(f"  [{m.score:3.0f}]", m.rb_artist, m.rb_title)
+        print()
+    if gone:
+        print("── no longer match " + "─" * 44)
+        for t, near in gone:
+            _line("  YT:", t.display_artist, t.display_title)
+            if near is None:
+                print("      nothing similar in Rekordbox")
+            else:
+                _line("      closest:", near.rb_artist, near.rb_title,
+                      f"  ({near.reason})" if near.reason else "")
+        print()
+
+    if not (uncertain or gone):
+        return
+    if not revert:
+        print(f"Dry run. Add --revert to set these {len(uncertain) + len(gone)} track(s) back "
+              f"to NEW:\n  - 'no longer match' ones can then be downloaded;\n"
+              f"  - 'uncertain' ones also go to the review queue (`v` in the app) so you decide.")
+        return
+    for t, _ in gone:
+        db.revert_rkb_match(t.id)
+    for t, m in uncertain:
+        db.revert_rkb_match(t.id)
+        db.save_rkb_results([], [(t.id, m.rb_artist, m.rb_title, m.score)])
+    print(f"{len(gone)} track(s) set back to NEW, {len(uncertain)} sent to review. "
+          f"`skud download-new` fetches the NEW ones; confirm the rest with `v`.")
+
+
+def cmd_check_library(args) -> None:
+    from .rekordbox import RekordboxLibrary
+    from .matcher import scan_tracks
+    from .config import get_config
+
+    cfg = get_config()
+    threshold = args.threshold if args.threshold is not None else cfg.rekordbox_match_threshold
+
+    try:
+        library = RekordboxLibrary.load()
+    except FileNotFoundError as e:
+        print(f"ERROR: {e}")
+        sys.exit(1)
+    except ImportError:
+        print("Rekordbox support is not installed. Install the extra: pip install 'skud[rekordbox]'")
+        sys.exit(1)
+
+    if library is None:
+        print(
+            "No Rekordbox library configured.\n"
+            "Set rekordbox_db_path in config.toml (or REKORDBOX_DB_PATH in the environment)."
+        )
+        sys.exit(1)
+
+    print(f"Rekordbox library: {library.source}  ({len(library)} tracks)")
+    print(f"Match threshold:   {threshold:.0f}/100\n")
+
+    if args.revert and not args.audit:
+        print("ERROR: --revert only makes sense together with --audit.")
+        sys.exit(1)
+    if args.audit:
+        _audit_rekordbox_matches(library, threshold, revert=args.revert)
+        return
+
+    # Collect NEW tracks (or all non-archived if --all)
+    all_playlists = db.get_all_playlists()
+    if args.playlist:
+        all_playlists = [pl for pl in all_playlists if pl.id == args.playlist]
+        if not all_playlists:
+            print(f"Playlist {args.playlist!r} not found. Run sync first.")
+            sys.exit(1)
+
+    candidate_states = {TrackState.NEW}
+    if args.all_states:
+        candidate_states = {s for s in TrackState if s != TrackState.ARCHIVED}
+
+    tracks = []
+    for pl in all_playlists:
+        tracks.extend(
+            t for t in db.get_tracks_for_playlist(pl.id)
+            if t.state in candidate_states
+        )
+
+    if not tracks:
+        print("No NEW tracks to check. Use --all to include other states.")
+        return
+
+    print(f"Checking {len(tracks)} track(s)...\n")
+
+    matches = scan_tracks(tracks, library, threshold=threshold)
+
+    if not matches:
+        print("No probable duplicates found.")
+        return
+
+    # Build playlist lookup for display
+    pl_map = {pl.id: pl.title for pl in all_playlists}
+
+    # Group by label
+    by_label: dict[str, list] = {"EXACT": [], "LIKELY": [], "PROBABLE": [], "POSSIBLE": []}
+    for track, match in matches:
+        by_label[match.label()].append((track, match))
+
+    for label in ("EXACT", "LIKELY", "PROBABLE", "POSSIBLE"):
+        group = by_label[label]
+        if not group:
+            continue
+        print(f"── {label} duplicates ({len(group)}) " + "─" * max(0, 60 - len(label) - 15))
+        for track, match in group:
+            pl_title = pl_map.get(track.playlist_id, track.playlist_id)
+            yt_label = f"{track.display_artist} – {track.display_title}"
+            rb_label = f"{match.rb_artist} – {match.rb_title}" if match.rb_artist else match.rb_title
+            print(f"  [{match.score:3.0f}]  YT: {yt_label[:55]}")
+            print(f"          RB: {rb_label[:55]}  (playlist: {pl_title[:30]})")
+        print()
+
+    total = len(matches)
+    print(f"{total} potential duplicate(s) found across {len(tracks)} tracks.")
+    print("Review the list above before downloading. To skip, mark tracks manually or adjust --threshold.")
+
+
+def cmd_stats(_args) -> None:
+    playlists = db.get_all_playlists()
+    total_tracks = 0
+    total_downloaded = 0
+    total_new = 0
+    total_in_rekordbox = 0
+    for pl in playlists:
+        tracks = db.get_tracks_for_playlist(pl.id)
+        total_tracks += len(tracks)
+        total_downloaded += sum(1 for t in tracks if t.state == TrackState.DOWNLOADED)
+        total_new += sum(1 for t in tracks if t.state == TrackState.NEW)
+        total_in_rekordbox += sum(1 for t in tracks if t.state == TrackState.IN_REKORDBOX)
+    print(f"Playlists: {len(playlists)}")
+    print(f"Tracks:    {total_tracks} total, {total_downloaded} downloaded, "
+          f"{total_in_rekordbox} already in Rekordbox, {total_new} new")
+    print(f"Quota:     {db.get_quota_used()} used today")
+
+
+def _version() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version("skud")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        prog="skud",
+        description="DJ YouTube playlist tracker and downloader",
+    )
+    parser.add_argument("--version", action="version", version=f"skud {_version()}")
+    sub = parser.add_subparsers(dest="command")
+
+    # setup / login / logout / whoami  (`auth` is the old name of `login`)
+    p_setup = sub.add_parser("setup", help="Guided setup: music folder, Rekordbox, Google")
+    p_setup.add_argument("--google", action="store_true",
+                         help="Only create your Google OAuth client (private playlists)")
+    p_setup.add_argument("--cookies", action="store_true",
+                         help="Only choose a browser whose cookies YouTube downloads may use")
+    p_setup.set_defaults(func=cmd_setup)
+
+    for name, help_text in (
+        ("login", "Connect your Google account"),
+        ("auth", "Alias of `login`"),
+    ):
+        p_login = sub.add_parser(name, help=help_text)
+        p_login.add_argument(
+            "--manual", action="store_true",
+            help="Paste the redirect URL back instead of using a local callback "
+                 "(for SSH, containers, or a browser on another machine)",
+        )
+        p_login.add_argument("--no-browser", action="store_true",
+                             help="Print the URL instead of opening the browser")
+        p_login.set_defaults(func=cmd_login)
+
+    p_logout = sub.add_parser("logout", help="Revoke access and delete the local token")
+    p_logout.set_defaults(func=cmd_logout)
+
+    p_who = sub.add_parser("whoami", help="Show the connected YouTube channel (checks the login works)")
+    p_who.set_defaults(func=cmd_whoami)
+
+    # doctor
+    p_doc = sub.add_parser("doctor", help="Check ffmpeg, JS runtime, yt-dlp, folders and accounts")
+    p_doc.set_defaults(func=cmd_doctor)
+
+    # self-update
+    p_upd = sub.add_parser("self-update", help="Upgrade yt-dlp (or the whole tool when installed with uv)")
+    p_upd.set_defaults(func=cmd_self_update)
+
+    # add
+    p_add = sub.add_parser(
+        "add", help="Track a public or unlisted playlist by URL (no Google account needed)"
+    )
+    p_add.add_argument("url", metavar="URL_OR_ID", help="Playlist URL or ID")
+    p_add.set_defaults(func=cmd_add)
+
+    # sync
+    p_sync = sub.add_parser("sync", help="Sync your playlists and every tracked public playlist")
+    p_sync.add_argument("--playlist", "-p", metavar="ID", help="Sync a single playlist")
+    p_sync.set_defaults(func=cmd_sync)
+
+    # list-playlists
+    p_list = sub.add_parser("list-playlists", help="List all synced playlists")
+    p_list.set_defaults(func=cmd_list_playlists)
+
+    # list-tracks
+    p_tracks = sub.add_parser("list-tracks", help="List tracks in a playlist")
+    p_tracks.add_argument("playlist", metavar="PLAYLIST_ID")
+    p_tracks.add_argument("--state", "-s", metavar="STATE",
+                          help="Filter by state (NEW, DOWNLOADED, FAILED, ...)")
+    p_tracks.set_defaults(func=cmd_list_tracks)
+
+    # download-new
+    p_dl = sub.add_parser("download-new", help="Download all NEW tracks as MP3 320")
+    p_dl.add_argument("--playlist", "-p", metavar="ID", help="Limit to one playlist")
+    p_dl.add_argument("--limit", "-n", type=int, metavar="N",
+                      help="Maximum number of tracks to download")
+    p_dl.set_defaults(func=cmd_download_new)
+
+    # check-library
+    p_chk = sub.add_parser(
+        "check-library",
+        help="Scan NEW tracks for probable duplicates in your Rekordbox library",
+    )
+    p_chk.add_argument("--playlist", "-p", metavar="ID", help="Limit to one playlist")
+    p_chk.add_argument(
+        "--threshold", "-t", type=float, metavar="N",
+        help="Minimum match score 0-100 (default: REKORDBOX_MATCH_THRESHOLD in .env, or 75)",
+    )
+    p_chk.add_argument(
+        "--all", dest="all_states", action="store_true",
+        help="Check all non-archived tracks, not just NEW/FAILED",
+    )
+    p_chk.add_argument(
+        "--audit", action="store_true",
+        help="Re-check tracks already marked 'in Rekordbox' with the stricter matcher",
+    )
+    p_chk.add_argument(
+        "--revert", action="store_true",
+        help="With --audit: set the tracks that no longer match back to NEW",
+    )
+    p_chk.set_defaults(func=cmd_check_library)
+
+    # stats
+    p_stats = sub.add_parser("stats", help="Show overall stats")
+    p_stats.set_defaults(func=cmd_stats)
+
+    # ban
+    p_ban = sub.add_parser("ban", help="Ban a playlist (stop tracking it, remove from DB)")
+    p_ban.add_argument("id", metavar="PLAYLIST_ID")
+    p_ban.add_argument("--title", "-t", metavar="HINT",
+                       help="Human-readable label stored alongside the ID")
+    p_ban.set_defaults(func=cmd_ban)
+
+    # unban
+    p_unban = sub.add_parser("unban", help="Remove a playlist from the ban list")
+    p_unban.add_argument("id", metavar="PLAYLIST_ID")
+    p_unban.set_defaults(func=cmd_unban)
+
+    # list-banned
+    p_lb = sub.add_parser("list-banned", help="Show all banned playlist IDs")
+    p_lb.set_defaults(func=cmd_list_banned)
+
+    args = parser.parse_args()
+
+    from .errors import UserFacingError
+    from .setup_wizard import needs_first_run, run_setup
+
+    try:
+        if needs_first_run(args.command):
+            run_setup()
+        db.ensure_schema()
+
+        if args.command is None:
+            from .tui.app import SkudApp
+            SkudApp().run()
+            return
+        args.func(args)
+    except UserFacingError as e:
+        print(f"ERROR: {e}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

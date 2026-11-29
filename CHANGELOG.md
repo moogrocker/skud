@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to Skud. The format follows [Keep a Changelog](https://keepachangelog.com/).
+
+## [0.1.0] - Unreleased
+
+First public version.
+
+### Added
+- Track YouTube playlists: new, removed and re-added tracks; download as 320 kbps MP3 with tags
+  and cover art.
+- Public and unlisted playlists without any account (`skud add <url>`).
+- Your own playlists through your own Google Cloud project (`skud setup`, `login`, `logout`,
+  `whoami`).
+- Optional Rekordbox integration: exact match by file, reviewed matches by name, version-aware
+  matching, `check-library --audit`. Read-only.
+- `skud setup` wizard, `skud doctor` diagnostics, `skud self-update`.
+- Bundled ffmpeg and deno, used when the system has none.
+- Settings in a `config.toml` in the user's config folder; data in the user's data folder.
+- Full-screen terminal app.

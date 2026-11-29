@@ -1,4 +1,3 @@
-import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,10 +6,10 @@ from typing import Callable, Optional
 import yt_dlp
 from yt_dlp.postprocessor.metadataparser import MetadataParserPP
 
-from . import db
+from . import binaries, db
 from .config import get_config
 from .models import Playlist, Track
-from .paths import incoming_dir, playlist_dir, sanitize_for_windows
+from .paths import download_dir, incoming_dir
 
 
 _UNAVAILABLE_PATTERNS = (
@@ -22,6 +21,17 @@ _UNAVAILABLE_PATTERNS = (
     "This video has been removed",
     "This video is private",
 )
+
+
+def download_hint(status: int) -> str:
+    """What to tell the user when YouTube refuses a download."""
+    if status == 403:
+        return (
+            "YouTube refused the download (HTTP 403). First run `skud self-update`: YouTube "
+            "changes often and an old yt-dlp gets refused.\nIf it persists, `skud setup --cookies` "
+            "lets skud use the login of a browser."
+        )
+    return ""
 
 
 @dataclass
@@ -90,6 +100,10 @@ def _build_ydl_opts(*, output_dir: Path, progress_hook: Callable) -> dict:
             "player_client": ["tv_simply", "android_vr", "web_embedded"],
         }
     }
+    # YouTube's signature/"n" challenges are solved by yt-dlp-ejs (a dependency) run through
+    # deno. Without them, downloads fail with "Requested format is not available".
+    # Bundled ffmpeg/deno are used only when the system has none.
+    opts.update(binaries.ytdlp_binary_opts())
     if cfg.cookies_from_browser:
         opts["cookiesfrombrowser"] = (cfg.cookies_from_browser,)
     if cfg.cookies_file:
@@ -120,12 +134,12 @@ def download_track(
     playlist: Playlist,
     on_progress: Optional[Callable] = None,
 ) -> DownloadResult:
-    """Download a single track to its playlist folder. Updates DB state throughout."""
+    """Download a single track to the flat download folder. Updates DB state throughout."""
     if on_progress is None:
         on_progress = lambda d: None  # noqa: E731
 
-    stage_dir = incoming_dir(playlist.folder_name)
-    final_dir = playlist_dir(playlist.folder_name)
+    stage_dir = incoming_dir()
+    final_dir = download_dir()
     stage_dir.mkdir(parents=True, exist_ok=True)
     final_dir.mkdir(parents=True, exist_ok=True)
 

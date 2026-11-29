@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import subprocess
-import threading
-from pathlib import Path
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -19,15 +16,14 @@ from textual.widgets import (
 )
 
 from .. import db
-from ..models import Playlist, Track, TrackState
-from ..paths import playlist_dir
+from ..models import Track, TrackState
+from ..paths import download_dir
+from ..platform import open_folder
 from .messages import (
     JobFinished,
-    PlaylistSelected,
     RkbSyncDone,
     SyncDone,
     SyncProgress,
-    SyncStarted,
     TrackProgress,
 )
 
@@ -38,6 +34,7 @@ _STATE_STYLE: dict[TrackState, tuple[str, str]] = {
     TrackState.QUEUED:      ("QUEUED",     "yellow"),
     TrackState.DOWNLOADING: ("DL...",      "bold yellow"),
     TrackState.DOWNLOADED:  ("DL",         "green"),
+    TrackState.IN_REKORDBOX: ("IN RKB",    "blue"),
     TrackState.ARCHIVED:    ("ARCHIVED",   "dim"),
     TrackState.UNAVAILABLE: ("UNAVAIL",    "italic red"),
 }
@@ -288,12 +285,17 @@ class MainScreen(Screen):
             return
 
         track_map = {t.id: t for t in self._all_tracks}
-        already_downloaded = [tid for tid in ids if track_map.get(tid) and track_map[tid].state == TrackState.DOWNLOADED]
+        already_downloaded = [
+            tid for tid in ids
+            if track_map.get(tid)
+            and track_map[tid].state in (TrackState.DOWNLOADED, TrackState.IN_REKORDBOX)
+        ]
 
         if already_downloaded:
             count = len(already_downloaded)
             msg = (
-                f"{'This track has' if count == 1 else f'{count} tracks have'} already been downloaded.\n"
+                f"{'This track is' if count == 1 else f'{count} tracks are'} already downloaded "
+                "or in your Rekordbox library.\n"
                 "Download again?"
             )
             def _on_confirm(confirmed: bool) -> None:
@@ -361,18 +363,14 @@ class MainScreen(Screen):
             self.action_blur_search()
 
     def action_open_folder(self) -> None:
-        if self._current_playlist_id:
-            playlist = db.get_playlist(self._current_playlist_id)
-            if playlist:
-                folder = playlist_dir(playlist.folder_name)
-                if not folder.exists():
-                    self.app.notify("No folder yet — download a track first.", severity="warning")
-                    return
-                win_path = str(folder).replace("/mnt/c/", "C:\\").replace("/", "\\")
-                try:
-                    subprocess.Popen(["explorer.exe", win_path])
-                except Exception as e:
-                    self.app.notify(f"Could not open folder: {e}", severity="error")
+        folder = download_dir()
+        if not folder.exists():
+            self.app.notify("Download folder not configured.", severity="warning")
+            return
+        try:
+            open_folder(folder)
+        except Exception as e:
+            self.app.notify(f"Could not open folder: {e}", severity="error")
 
     def on_rkb_sync_done(self, msg: RkbSyncDone) -> None:
         self._rkb_running = False
@@ -383,7 +381,7 @@ class MainScreen(Screen):
         self._update_status()
         parts: list[str] = []
         if msg.auto_matched:
-            parts.append(f"{msg.auto_matched} auto-matched")
+            parts.append(f"{msg.auto_matched} already in Rekordbox (same file)")
         if msg.pending:
             parts.append(f"{msg.pending} need review (press v)")
         if not parts:
@@ -451,7 +449,7 @@ class HelpScreen(ModalScreen):
     def compose(self) -> ComposeResult:
         from textual.containers import Container
         with Container(id="help-dialog"):
-            yield Label("yt-mp3 — keyboard shortcuts", id="help-title")
+            yield Label("skud — keyboard shortcuts", id="help-title")
             yield Static(
                 "  [cyan]y[/]       YT sync (sync all playlists)\n"
                 "  [cyan]r[/]       RKB sync (check NEW tracks vs Rekordbox library)\n"
@@ -499,7 +497,7 @@ class LogsScreen(ModalScreen):
 class RkbReviewScreen(ModalScreen):
     BINDINGS = [
         Binding("escape,q", "dismiss", "Close"),
-        Binding("m",        "match",   "Match → DOWNLOADED"),
+        Binding("m",        "match",   "Match → IN RKB"),
         Binding("x",        "reject",  "Not a match"),
     ]
 
@@ -512,7 +510,7 @@ class RkbReviewScreen(ModalScreen):
         with Container(id="rkb-dialog"):
             yield Label("Rekordbox review — uncertain matches", id="rkb-title")
             yield Static(
-                "  [cyan]m[/] = MATCH (mark as DOWNLOADED)   "
+                "  [cyan]m[/] = MATCH (already in Rekordbox, skip download)   "
                 "[cyan]x[/] = Not a match (keep NEW)   "
                 "[cyan]↑↓[/] navigate",
                 id="rkb-help",

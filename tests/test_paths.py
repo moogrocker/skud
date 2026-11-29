@@ -1,4 +1,4 @@
-from yt_mp3.paths import sanitize_for_windows
+from skud.paths import sanitize_for_windows
 
 
 def test_strips_illegal_chars():

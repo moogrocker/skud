@@ -3,19 +3,18 @@ from __future__ import annotations
 import threading
 from typing import Optional
 
-from textual.app import App, ComposeResult
+from textual.app import App
 from textual.binding import Binding
-from textual.worker import Worker, WorkerState, get_current_worker
 
 from .. import db, sync
 from ..downloader import download_track
-from ..models import SyncReport, TrackState
-from .messages import JobFinished, RkbSyncDone, SyncDone, SyncProgress, SyncStarted, TrackProgress
+from ..models import TrackState
+from .messages import JobFinished, RkbSyncDone, SyncDone, SyncProgress, TrackProgress
 from .screens import MainScreen
 
 
-class YtMp3App(App):
-    TITLE = "yt-mp3"
+class SkudApp(App):
+    TITLE = "skud"
     SUB_TITLE = "DJ playlist tracker"
     CSS_PATH = "styles.tcss"
 
@@ -31,7 +30,7 @@ class YtMp3App(App):
     def on_mount(self) -> None:
         from ..config import get_config
         from .. import auth as _auth
-        _auth.allow_interactive = False  # OAuth must be done via `yt-mp3 auth` CLI
+        _auth.allow_interactive = False  # OAuth must be done via `skud auth` CLI
         cfg = get_config()
         self._download_semaphore = threading.Semaphore(cfg.max_concurrent_downloads)
         # Recover any stale downloads from a previous crash
@@ -40,6 +39,12 @@ class YtMp3App(App):
             self.notify(f"Recovered {recovered} stale download(s).", severity="warning")
         self._main_screen = MainScreen()
         self.push_screen(self._main_screen)
+        from .. import doctor
+        for problem in doctor.download_blockers():
+            self.notify(
+                f"{problem.name}: {problem.message}. Run `skud doctor`.",
+                severity="warning", timeout=15,
+            )
 
     # ── Sync worker ───────────────────────────────────────────────────────────
 
@@ -67,10 +72,15 @@ class YtMp3App(App):
                 reports = [sync.sync_playlist(playlist_id)]
             else:
                 _emit_progress(0, 0, "Fetching playlists…")
-                reports = sync.sync_all_playlists(on_progress=_emit_progress)
+                reports = sync.sync_all_playlists(
+                    on_progress=_emit_progress,
+                    on_warning=lambda m: self.call_from_thread(
+                        self.notify, m, severity="warning", timeout=12
+                    ),
+                )
         except Exception as e:
-            from ..auth import AuthRequired
-            msg = str(e) if isinstance(e, AuthRequired) else f"Sync error: {e}"
+            from ..errors import UserFacingError
+            msg = str(e) if isinstance(e, UserFacingError) else f"Sync error: {e}"
             self.call_from_thread(self.notify, msg, severity="error")
             return
         if self._main_screen is not None:
@@ -120,6 +130,14 @@ class YtMp3App(App):
             self.call_from_thread(self.notify, f"RKB error: {e}", severity="error")
             _done()
             return
+        except ImportError:
+            self.call_from_thread(
+                self.notify,
+                "Rekordbox support is not installed: pip install 'skud[rekordbox]'",
+                severity="error",
+            )
+            _done()
+            return
 
         if library is None:
             self.call_from_thread(
@@ -140,7 +158,7 @@ class YtMp3App(App):
             _done()
             return
 
-        auto_matched_ids: list[int] = []
+        exact_matches: list[tuple] = []
         review_items: list[tuple] = []
 
         for track in tracks:
@@ -149,16 +167,20 @@ class YtMp3App(App):
                 track.display_artist,
                 library,
                 threshold=cfg.rekordbox_match_threshold,
+                video_id=track.video_id,
+                duration_s=track.duration_s,
             )
             if match is None:
                 continue
-            if match.score >= 100:
-                auto_matched_ids.append(track.id)
+            if match.kind == "id":
+                # Same video ID in a Rekordbox file name: certain, applied directly.
+                exact_matches.append((track.id, match.rb_artist, match.rb_title))
             else:
+                # A name resemblance is only a suggestion: a human decides.
                 review_items.append((track.id, match.rb_artist, match.rb_title, match.score))
 
-        db.save_rkb_results(auto_matched_ids, review_items)
-        _done(auto_matched=len(auto_matched_ids), pending=len(review_items))
+        db.save_rkb_results(exact_matches, review_items)
+        _done(auto_matched=len(exact_matches), pending=len(review_items))
 
     # ── Download worker ───────────────────────────────────────────────────────
 

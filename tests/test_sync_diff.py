@@ -1,9 +1,8 @@
-import tempfile
 import os
 import pytest
 
-from yt_mp3 import db
-from yt_mp3.models import TrackState
+from skud import db
+from skud.models import TrackState
 
 
 @pytest.fixture(autouse=True)
@@ -12,8 +11,7 @@ def isolated_db(monkeypatch, tmp_path):
     db_file = tmp_path / "test.db"
 
     # Patch config to use the temp DB
-    from yt_mp3 import config as cfg_module
-    import yt_mp3.config as cfg_mod
+    import skud.config as cfg_mod
     cfg_mod._config = None  # reset cached config
 
     original_env = os.environ.get("DB_PATH")
@@ -28,6 +26,16 @@ def isolated_db(monkeypatch, tmp_path):
         os.environ["DB_PATH"] = original_env
     else:
         os.environ.pop("DB_PATH", None)
+
+
+class _FakeSource:
+    """Stands in for a playlist source: returns a fixed list of remote items."""
+
+    def __init__(self, items):
+        self._items = items
+
+    def list_playlist_items(self, _playlist_id):
+        return self._items
 
 
 def _make_playlist(pl_id="PL1", title="Test Playlist"):
@@ -175,8 +183,8 @@ def test_sync_removes_new_track_when_deleted_from_remote():
     db.insert_track("PL1", "vid1", "Song A", "Ch", 0)
     assert db.get_track_by_video("PL1", "vid1").state == TrackState.NEW
 
-    with patch("yt_mp3.sync.youtube_api.list_playlist_items", return_value=[]):
-        from yt_mp3 import sync
+    with patch("skud.sync.get_source", return_value=_FakeSource([])):
+        from skud import sync
         report = sync.sync_playlist("PL1")
 
     assert db.get_track_by_video("PL1", "vid1") is None
@@ -193,8 +201,8 @@ def test_sync_archives_downloaded_track_when_deleted_from_remote():
     db.set_track_downloaded(track.id, "/path/song.mp3", 5_000_000, "Artist", "Song A", 240)
     assert db.get_track_by_video("PL1", "vid1").state == TrackState.DOWNLOADED
 
-    with patch("yt_mp3.sync.youtube_api.list_playlist_items", return_value=[]):
-        from yt_mp3 import sync
+    with patch("skud.sync.get_source", return_value=_FakeSource([])):
+        from skud import sync
         report = sync.sync_playlist("PL1")
 
     updated = db.get_track_by_video("PL1", "vid1")

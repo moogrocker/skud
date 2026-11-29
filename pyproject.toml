@@ -1,33 +1,64 @@
 [project]
-name = "yt-mp3"
+name = "skud"
 version = "0.1.0"
-description = "DJ playlist tracker and downloader"
+description = "Mirror your YouTube playlists and download them as MP3, built for DJs. Skips what you already own in Rekordbox."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Skud contributors" }]
+keywords = ["dj", "youtube", "playlist", "mp3", "yt-dlp", "rekordbox", "music"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Sound/Audio",
+]
 requires-python = ">=3.12"
 dependencies = [
     "google-api-python-client>=2.195.0",
     "google-auth-oauthlib>=1.3.1",
     "python-dotenv>=1.2.2",
-    "yt-dlp>=2026.3.17",
+    "yt-dlp[default]>=2026.11.23",  # [default] brings yt-dlp-ejs, the YouTube challenge solver.
+                                    # YouTube breaks old versions; this is the one downloads were verified with
+    "imageio-ffmpeg>=0.5",          # ffmpeg binary, used when none is installed
+    # deno runs the solver; wheels exist for these platforms only
+    "deno>=2.0; sys_platform == 'darwin' or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')) or (sys_platform == 'win32' and platform_machine == 'AMD64')",
+    "tomli-w>=1.0",
     "textual>=0.85",
     "mutagen>=1.47",
     "rapidfuzz>=3.0",
-    "pyrekordbox>=0.4.4",
+    "platformdirs>=4.0",
 ]
 
 [project.optional-dependencies]
 rekordbox = ["pyrekordbox>=0.4"]
 
+[project.urls]
+Homepage = "https://github.com/moogrocker/skud"
+Issues = "https://github.com/moogrocker/skud/issues"
+Changelog = "https://github.com/moogrocker/skud/blob/main/CHANGELOG.md"
+
 [project.scripts]
-yt-mp3 = "yt_mp3.cli:main"
+skud = "skud.cli:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
 
 [dependency-groups]
 dev = [
     "textual-dev>=1.5",
     "pytest>=8",
     "pytest-asyncio>=0.24",
+    "ruff>=0.6",
 ]

@@ -9,6 +9,7 @@ from .models import Playlist, Track, TrackState
 
 def _get_conn() -> sqlite3.Connection:
     cfg = get_config()
+    cfg.db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(cfg.db_path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")
@@ -102,9 +103,50 @@ CREATE TABLE IF NOT EXISTS rkb_review (
 """
 
 
+def _migration_1_playlist_source(conn: sqlite3.Connection) -> None:
+    """Playlists now remember where they come from ('youtube' account or 'public' URL)."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(playlists)")}
+    if "source" not in cols:
+        conn.execute("ALTER TABLE playlists ADD COLUMN source TEXT NOT NULL DEFAULT 'youtube'")
+
+
+def _migration_2_rekordbox_state(conn: sqlite3.Connection) -> None:
+    """'Already in Rekordbox' becomes its own state instead of a file-less DOWNLOADED.
+
+    Before, a Rekordbox match marked the track DOWNLOADED with no file. Real downloads
+    always have a file_path, so file-less DOWNLOADED rows are exactly those matches.
+    """
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(rkb_review)")}
+    if "kind" not in cols:
+        conn.execute("ALTER TABLE rkb_review ADD COLUMN kind TEXT NOT NULL DEFAULT 'fuzzy'")
+    conn.execute(
+        """UPDATE tracks SET state='IN_REKORDBOX'
+           WHERE state='DOWNLOADED' AND (file_path IS NULL OR file_path='')"""
+    )
+
+
+# Append-only: the schema version of a database is the number of migrations applied
+# (PRAGMA user_version). _SCHEMA above is the version-0 baseline and must not change;
+# every later change is a new migration here. Migrations must be idempotent.
+_MIGRATIONS = [
+    _migration_1_playlist_source,
+    _migration_2_rekordbox_state,
+]
+
+
 def ensure_schema() -> None:
     with conn_ctx() as conn:
         conn.executescript(_SCHEMA)
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(_MIGRATIONS):
+            raise RuntimeError(
+                f"The database {get_config().db_path} was created by a newer version of "
+                f"this tool (schema {version}, this version knows {len(_MIGRATIONS)}). "
+                "Upgrade the tool instead of using an older one."
+            )
+        for number, migrate in enumerate(_MIGRATIONS[version:], start=version + 1):
+            migrate(conn)
+            conn.execute(f"PRAGMA user_version = {number}")
         # Migrate legacy FAILED rows → NEW (FAILED state removed)
         conn.execute("UPDATE tracks SET state='NEW' WHERE state='FAILED'")
 
@@ -123,6 +165,7 @@ def _row_to_playlist(row: sqlite3.Row) -> Playlist:
         privacy=row["privacy"] or "",
         item_count=row["item_count"],
         folder_name=row["folder_name"],
+        source=row["source"],
         last_synced_at=_ts(row["last_synced_at"]),
         created_at=_ts(row["created_at"]),
     )
@@ -154,8 +197,12 @@ def _row_to_track(row: sqlite3.Row) -> Track:
 # ── Playlist DAOs ─────────────────────────────────────────────────────────────
 
 def upsert_playlist(pl_id: str, title: str, description: str = "",
-                    privacy: str = "", item_count: int = 0) -> str:
-    """Upsert playlist row; returns the stable folder_name (preserved across renames)."""
+                    privacy: str = "", item_count: int = 0, source: str = "youtube") -> str:
+    """Upsert playlist row; returns the stable folder_name (preserved across renames).
+
+    A playlist first added as 'public' is upgraded to 'youtube' when the user's own
+    account later lists it; the reverse never happens.
+    """
     from .paths import sanitize_for_windows
     with conn_ctx() as conn:
         existing = conn.execute(
@@ -163,14 +210,17 @@ def upsert_playlist(pl_id: str, title: str, description: str = "",
         ).fetchone()
         folder_name = existing["folder_name"] if existing else sanitize_for_windows(title) + "_dwnld"
         conn.execute(
-            """INSERT INTO playlists (id, title, description, privacy, item_count, folder_name)
-               VALUES (?, ?, ?, ?, ?, ?)
+            """INSERT INTO playlists (id, title, description, privacy, item_count, folder_name, source)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  title=excluded.title,
                  description=excluded.description,
-                 privacy=excluded.privacy,
-                 item_count=excluded.item_count""",
-            (pl_id, title, description, privacy, item_count, folder_name),
+                 privacy=CASE WHEN excluded.privacy = '' THEN playlists.privacy
+                              ELSE excluded.privacy END,
+                 item_count=excluded.item_count,
+                 source=CASE WHEN excluded.source = 'youtube' THEN 'youtube'
+                             ELSE playlists.source END""",
+            (pl_id, title, description, privacy, item_count, folder_name, source),
         )
     return folder_name
 
@@ -222,12 +272,13 @@ def get_track_by_video(playlist_id: str, video_id: str) -> Optional[Track]:
 
 
 def insert_track(playlist_id: str, video_id: str, title: str,
-                 channel: str, position: int) -> Track:
+                 channel: str, position: int, duration_s: Optional[int] = None) -> Track:
     with conn_ctx() as conn:
         conn.execute(
-            """INSERT OR IGNORE INTO tracks (playlist_id, video_id, title, channel, position)
-               VALUES (?, ?, ?, ?, ?)""",
-            (playlist_id, video_id, title, channel, position),
+            """INSERT OR IGNORE INTO tracks
+                   (playlist_id, video_id, title, channel, position, duration_s)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (playlist_id, video_id, title, channel, position, duration_s),
         )
         row = conn.execute(
             "SELECT * FROM tracks WHERE playlist_id=? AND video_id=?",
@@ -236,12 +287,14 @@ def insert_track(playlist_id: str, video_id: str, title: str,
     return _row_to_track(row)
 
 
-def update_track_seen(track_id: int, title: str, channel: str, position: int) -> None:
+def update_track_seen(track_id: int, title: str, channel: str, position: int,
+                      duration_s: Optional[int] = None) -> None:
     with conn_ctx() as conn:
         conn.execute(
             """UPDATE tracks SET title=?, channel=?, position=?,
+               duration_s=COALESCE(?, duration_s),
                last_seen_at=CURRENT_TIMESTAMP WHERE id=?""",
-            (title, channel, position, track_id),
+            (title, channel, position, duration_s, track_id),
         )
 
 
@@ -442,15 +495,24 @@ def get_new_tracks_for_rkb() -> list:
 
 
 def save_rkb_results(
-    auto_matched_ids: list[int],
-    review_items: list[tuple],   # (track_id, rkb_artist, rkb_title, score)
+    exact_matches: list[tuple],  # (track_id, rkb_artist, rkb_title): same file, certain
+    review_items: list[tuple],   # (track_id, rkb_artist, rkb_title, score): needs a human
 ) -> None:
-    """Persist one full RKB sync pass atomically."""
+    """Persist one full RKB sync pass atomically.
+
+    Only exact (video ID) matches change a track's state on their own; fuzzy matches
+    wait for review.
+    """
     with conn_ctx() as conn:
-        for tid in auto_matched_ids:
+        for tid, artist, title in exact_matches:
+            conn.execute("UPDATE tracks SET state='IN_REKORDBOX' WHERE id=?", (tid,))
             conn.execute(
-                "UPDATE tracks SET state='DOWNLOADED', downloaded_at=CURRENT_TIMESTAMP WHERE id=?",
-                (tid,),
+                """INSERT INTO rkb_review (track_id, rkb_artist, rkb_title, score, status, kind)
+                   VALUES (?, ?, ?, 100, 'matched', 'id')
+                   ON CONFLICT(track_id) DO UPDATE SET
+                     rkb_artist=excluded.rkb_artist, rkb_title=excluded.rkb_title,
+                     score=100, status='matched', kind='id', reviewed_at=CURRENT_TIMESTAMP""",
+                (tid, artist, title),
             )
         for tid, artist, title, score in review_items:
             conn.execute(
@@ -461,6 +523,7 @@ def save_rkb_results(
                      rkb_title=excluded.rkb_title,
                      score=excluded.score,
                      status='pending',
+                     kind='fuzzy',
                      reviewed_at=NULL""",
                 (tid, artist, title, score),
             )
@@ -487,6 +550,13 @@ def resolve_rkb_review(track_id: int, matched: bool) -> None:
         )
         if matched:
             conn.execute(
-                "UPDATE tracks SET state='DOWNLOADED', downloaded_at=CURRENT_TIMESTAMP WHERE id=?",
+                "UPDATE tracks SET state='IN_REKORDBOX' WHERE id=?",
                 (track_id,),
             )
+
+
+def revert_rkb_match(track_id: int) -> None:
+    """Undo an 'already in Rekordbox' decision: the track is NEW again (and downloadable)."""
+    with conn_ctx() as conn:
+        conn.execute("UPDATE tracks SET state='NEW' WHERE id=? AND state='IN_REKORDBOX'", (track_id,))
+        conn.execute("DELETE FROM rkb_review WHERE track_id=?", (track_id,))

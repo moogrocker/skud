@@ -1,0 +1,22 @@
+name: Release
+
+# Publishes to PyPI when a version tag (v0.1.0, ...) is pushed.
+# One-time setup on PyPI: add a "trusted publisher" for this repository, workflow
+# "release.yml", environment "pypi" (https://docs.pypi.org/trusted-publishers/).
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write   # trusted publishing: no API token stored in the repository
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+      - uses: pypa/gh-action-pypi-publish@release/v1
