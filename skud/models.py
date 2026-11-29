@@ -47,6 +47,7 @@ class Track:
     first_seen_at: Optional[datetime] = None
     last_seen_at: Optional[datetime] = None
     downloaded_at: Optional[datetime] = None
+    rekordbox_added_at: Optional[datetime] = None   # set once `skud to-rekordbox` added it
 
     @property
     def display_artist(self) -> str:

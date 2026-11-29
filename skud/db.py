@@ -125,12 +125,21 @@ def _migration_2_rekordbox_state(conn: sqlite3.Connection) -> None:
     )
 
 
+def _migration_3_rekordbox_added(conn: sqlite3.Connection) -> None:
+    """Remember which tracks `skud to-rekordbox` has added, so they are never added twice
+    (even if the user later deletes them from Rekordbox on purpose)."""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(tracks)")}
+    if "rekordbox_added_at" not in cols:
+        conn.execute("ALTER TABLE tracks ADD COLUMN rekordbox_added_at TIMESTAMP")
+
+
 # Append-only: the schema version of a database is the number of migrations applied
 # (PRAGMA user_version). _SCHEMA above is the version-0 baseline and must not change;
 # every later change is a new migration here. Migrations must be idempotent.
 _MIGRATIONS = [
     _migration_1_playlist_source,
     _migration_2_rekordbox_state,
+    _migration_3_rekordbox_added,
 ]
 
 
@@ -191,6 +200,7 @@ def _row_to_track(row: sqlite3.Row) -> Track:
         first_seen_at=_ts(row["first_seen_at"]),
         last_seen_at=_ts(row["last_seen_at"]),
         downloaded_at=_ts(row["downloaded_at"]),
+        rekordbox_added_at=_ts(row["rekordbox_added_at"]),
     )
 
 
@@ -482,6 +492,26 @@ def is_banned(playlist_id: str) -> bool:
 
 
 # ── Rekordbox sync DAOs ───────────────────────────────────────────────────────
+
+def get_tracks_to_send_to_rekordbox() -> list[Track]:
+    """Downloaded tracks (file on disk) that `skud to-rekordbox` has not handled yet."""
+    with conn_ctx() as conn:
+        rows = conn.execute(
+            """SELECT * FROM tracks
+               WHERE state='DOWNLOADED' AND file_path IS NOT NULL AND file_path != ''
+                 AND rekordbox_added_at IS NULL
+               ORDER BY downloaded_at, id"""
+        ).fetchall()
+    return [_row_to_track(r) for r in rows]
+
+
+def mark_added_to_rekordbox(track_ids: list[int]) -> None:
+    with conn_ctx() as conn:
+        conn.executemany(
+            "UPDATE tracks SET rekordbox_added_at=CURRENT_TIMESTAMP WHERE id=?",
+            [(i,) for i in track_ids],
+        )
+
 
 def get_new_tracks_for_rkb() -> list:
     """Return all NEW tracks not already present in rkb_review."""

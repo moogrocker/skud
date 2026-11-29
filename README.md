@@ -80,24 +80,48 @@ machines) and it will:
   Skud are named `title [videoID].mp3`, so this match is exact);
 - suggest matches by artist and title for you to confirm (press `v` in the app). Remixes, edits
   and "Part 2" are told apart from the original;
-- never write to your Rekordbox database. It is only read.
+- only **read** your library for all of this. It never writes to it unless you turn on
+  `to-rekordbox` below.
 
 ```bash
 skud check-library            # report probable duplicates among the new tracks
 skud check-library --audit    # re-check tracks already marked as owned
 ```
 
+### Add new tracks to a Rekordbox playlist (optional, off by default)
+
+If you drop your new downloads into one Rekordbox playlist and sort them from there, Skud can
+do that first step for you. It is **off** until you choose a playlist in `skud setup --rekordbox`
+(the suggested name is `skud`; it is created in Rekordbox if it does not exist yet).
+
+```bash
+skud to-rekordbox            # show what would be added (writes nothing)
+skud to-rekordbox --apply    # add it: close Rekordbox first
+```
+
+- New tracks arrive with their artist, title, duration and bitrate. Rekordbox then offers to
+  analyse them the next time it opens: click OK.
+- Before writing, Skud copies `master.db` and `masterPlaylists6.xml` into its data folder (the
+  last 5 copies are kept) and tells you where. It refuses to run while Rekordbox is open.
+- It only adds: the playlist if missing, the tracks, and their artists. It never deletes or
+  reorders anything, and never adds a track twice, even one you later deleted on purpose.
+- **Tested with Rekordbox 6.8.2 on macOS only.** On another version it refuses unless you pass
+  `--allow-untested-version`. Make your own backup of your library first in that case.
+
+Details, what changes in your library, and how to restore: [docs/rekordbox-write.md](docs/rekordbox-write.md).
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `skud` | Full-screen app |
-| `skud setup` | Guided setup (`--google`: Google only, `--cookies`: browser cookies only) |
+| `skud setup` | Guided setup (`--google`, `--cookies`, `--rekordbox`: only that part) |
 | `skud add <url>` | Track a public or unlisted playlist |
 | `skud sync` | Sync your playlists and the tracked public ones |
 | `skud download-new [--limit N]` | Download the new tracks |
 | `skud list-playlists`, `list-tracks <id>`, `stats` | Look around |
 | `skud check-library [--audit]` | Compare with your Rekordbox library |
+| `skud to-rekordbox [--apply]` | Add new tracks to a Rekordbox playlist (off by default) |
 | `skud ban <id>` / `unban <id>` | Stop / resume tracking a playlist |
 | `skud login`, `logout`, `whoami` | Your Google account |
 | `skud doctor` | Check the whole setup |
@@ -119,6 +143,7 @@ environment variable in capitals (`DOWNLOAD_ROOT`, ...), which wins over the fil
 | `cookies_file` | none | A Netscape `cookies.txt`, instead of a browser |
 | `rekordbox_db_path` | none | Your Rekordbox `master.db` |
 | `rekordbox_match_threshold` | `80` | Minimum score (0-100) to suggest a match |
+| `rekordbox_playlist` | none | Playlist `skud to-rekordbox` adds to. Unset = feature off |
 | `audio_bitrate` | `320` | MP3 bitrate |
 | `embed_thumbnail` | `true` | Cover art in the file |
 | `max_concurrent_downloads` | `2` | |

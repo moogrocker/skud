@@ -102,7 +102,7 @@ def test_wizard_offers_the_detected_rekordbox_library(tty, monkeypatch, tmp_path
     db_file = tmp_path / "master.db"
     db_file.write_text("")
     monkeypatch.setattr(setup_wizard, "find_rekordbox_db", lambda: db_file)
-    script(monkeypatch, [str(tmp_path / "m"), "y", "n"])    # folder, use Rekordbox, no Google
+    script(monkeypatch, [str(tmp_path / "m"), "y", "n", "n"])   # folder, use Rekordbox, no to-rekordbox, no Google
     setup_wizard.run_setup()
     assert settings.read_user_config()["rekordbox_db_path"] == str(db_file)
 
@@ -167,3 +167,52 @@ def test_403_hint_suggests_updating_first_then_cookies():
     hint = download_hint(403)
     assert hint.index("skud self-update") < hint.index("skud setup --cookies")
     assert download_hint(500) == ""
+
+
+# ── to-rekordbox opt-in ───────────────────────────────────────────────────────
+
+@pytest.fixture
+def rekordbox_library(monkeypatch, tmp_path):
+    db_file = tmp_path / "master.db"
+    db_file.write_text("")
+    monkeypatch.setattr(setup_wizard, "find_rekordbox_db", lambda: db_file)
+    return db_file
+
+
+def test_to_rekordbox_is_off_unless_the_user_opts_in(tty, monkeypatch, tmp_path, rekordbox_library):
+    script(monkeypatch, [str(tmp_path / "m"), "y", "n", "n"])
+    setup_wizard.run_setup()
+    assert "rekordbox_playlist" not in settings.read_user_config()
+
+
+def test_to_rekordbox_opt_in_proposes_the_skud_playlist(tty, monkeypatch, tmp_path, rekordbox_library):
+    script(monkeypatch, [str(tmp_path / "m"), "y", "y", "", "n"])   # ..., yes, Enter = default name
+    setup_wizard.run_setup()
+    assert settings.read_user_config()["rekordbox_playlist"] == "skud"
+
+
+def test_to_rekordbox_accepts_an_existing_playlist_name(tty, monkeypatch, tmp_path, rekordbox_library):
+    script(monkeypatch, [str(tmp_path / "m"), "y", "y", "yt-downloads", "n"])
+    setup_wizard.run_setup()
+    assert settings.read_user_config()["rekordbox_playlist"] == "yt-downloads"
+
+
+def test_rekordbox_setup_alone_can_turn_the_feature_off(tty, monkeypatch, rekordbox_library):
+    settings.update_user_config({"rekordbox_db_path": rekordbox_library, "rekordbox_playlist": "skud"})
+    script(monkeypatch, ["n"])
+    setup_wizard.run_rekordbox_setup()
+    assert "rekordbox_playlist" not in settings.read_user_config()
+    assert "rekordbox_db_path" in settings.read_user_config()     # the library itself stays
+
+
+def test_rekordbox_setup_alone_keeps_the_current_name_as_default(tty, monkeypatch, rekordbox_library):
+    settings.update_user_config({"rekordbox_db_path": rekordbox_library, "rekordbox_playlist": "mine"})
+    script(monkeypatch, ["y", ""])
+    setup_wizard.run_rekordbox_setup()
+    assert settings.read_user_config()["rekordbox_playlist"] == "mine"
+
+
+def test_rekordbox_setup_says_so_when_no_library_is_found(tty, monkeypatch, capsys):
+    script(monkeypatch, [])
+    setup_wizard.run_rekordbox_setup()
+    assert "No Rekordbox library found" in capsys.readouterr().out

@@ -44,6 +44,9 @@ skud/sync.py    diff of a remote playlist against the DB; dispatches on playlist
 skud/db.py      SQLite; schema versions = append-only _MIGRATIONS (PRAGMA user_version)
 skud/downloader.py, binaries.py   yt-dlp; system ffmpeg/deno first, bundled wheels as fallback
 skud/matcher.py, rekordbox.py     matching against a Rekordbox library (read-only)
+skud/rekordbox_writer.py          `to-rekordbox`: the ONLY code that writes to a Rekordbox library
+                                  (opt-in, dry run by default, backup, Rekordbox must be closed,
+                                  tested versions only; see docs/rekordbox-write.md)
 skud/doctor.py, setup_wizard.py, settings.py   diagnostics, first-run wizard, config.toml writer
 skud/errors.py  UserFacingError: shown as a message, never a traceback
 skud/tui/       Textual app
@@ -66,6 +69,8 @@ ARCHIVED → NEW | DOWNLOADED  (track re-added to the playlist)
 **Key design decisions:**
 - `folder_name` is frozen at the time a playlist is first upserted; renaming the YouTube playlist does not rename it (used for DB lookups, not the filesystem).
 - All downloads go to one flat `download_root` folder (one file per video, named `… [videoID].mp3`, which is what makes the exact Rekordbox match possible). Staged in `.incoming/` so cloud-sync tools do not pick up partial files, then moved.
+- Never write to a Rekordbox library from anywhere but `rekordbox_writer.py`, and never test a
+  write on a real library: use a copy (docs/rekordbox-write.md).
 - Rekordbox: only an exact video-ID match changes a track's state automatically; name matches go to a human review. Matching is version-aware (remix/edit/part/length) on purpose: a wrong match silently hides a track, a missed one only means a duplicate download.
 - Quota usage is tracked per Pacific-Time date (YouTube resets at midnight PT).
 

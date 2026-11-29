@@ -1,0 +1,93 @@
+# Writing to your Rekordbox library (`skud to-rekordbox`)
+
+Skud reads your Rekordbox library to avoid downloading what you already own. `skud to-rekordbox`
+is the one feature that **writes** to it: it adds the tracks Skud downloaded to a Rekordbox
+playlist. It is off by default and is the only code in Skud that writes to a Rekordbox library
+(`skud/rekordbox_writer.py`).
+
+Rekordbox's database is not meant to be edited by other programs, and Pioneer / AlphaTheta do not
+support it. The safeguards below exist for that reason.
+
+## What it does
+
+1. Finds the tracks Skud downloaded that are not in your library yet (it looks at the file path
+   and at the YouTube video id in the file name, so a file you moved or renamed is still
+   recognised) and that it has not added before.
+2. Shows the plan. Without `--apply`, that is all: it only reads a temporary copy of your library.
+3. With `--apply`: refuses if Rekordbox is open, refuses an untested Rekordbox version, copies your
+   library files, then writes once and checks the result.
+
+For each track it sets the title, artist, duration, bitrate and sample rate, then adds it to the
+playlist (created at the top level if it does not exist). Rekordbox does the rest when it next
+opens: it offers to analyse the new tracks (BPM, grid, waveform, artwork). Key, phrases and so on
+follow your own analysis settings.
+
+## What changes in your library
+
+Measured on a real library (2,093 tracks, 48 tables) with the new track added to an existing
+playlist. Only these changed:
+
+| Table or file | Change |
+|---|---|
+| `djmdContent` | one row per added track |
+| `djmdSongPlaylist` | one row per track, its place in the playlist |
+| `djmdArtist` | one row per artist that did not exist yet |
+| `djmdPlaylist` | one row, only if the playlist is created |
+| `agentRegistry` | a synchronisation counter is incremented (bookkeeping) |
+| `masterPlaylists6.xml` | a node for a new playlist, and refreshed timestamps |
+
+Everything else, including every other playlist, was identical row for row. When Rekordbox then
+analysed the track it added its own rows (analysis files, artwork, mixer parameters), and it
+removed them again when the track was deleted from the collection.
+
+## Safeguards
+
+- Off unless `rekordbox_playlist` is set (`skud setup --rekordbox`) or `--playlist` is given.
+- Dry run by default.
+- Refuses while Rekordbox (or its agent) is running. `pyrekordbox` enforces the same rule.
+- Copies `master.db` and `masterPlaylists6.xml` into `<Skud data folder>/rekordbox-backups/` first
+  (last 5 kept) and prints the location.
+- Refuses Rekordbox versions it was not tested with, unless `--allow-untested-version`.
+- Only adds; never deletes, renames or reorders anything.
+- One commit at the end: an error halfway leaves the library untouched.
+- Reads the library back afterwards and reports any track that is not in the playlist.
+- Never adds a track twice, even if you deleted it from Rekordbox on purpose.
+
+## Restoring
+
+Close Rekordbox, then copy the two files from the backup folder that `skud to-rekordbox` printed
+back to the Rekordbox folder (on macOS: `~/Library/Pioneer/rekordbox/`). For a complete safety
+net before the first use, also copy that whole folder yourself (about 1 GB with the analysis data)
+and `~/Library/Application Support/Pioneer/`.
+
+## What was verified, and what was not
+
+Verified (Rekordbox 6.8.2, macOS, pyrekordbox 0.4.4):
+
+- Rekordbox opens a library written this way without any message, shows the track in the
+  playlist with the title and artist Skud wrote, analyses it by itself and extracts its artwork.
+- Deleting the track from the collection in Rekordbox leaves the library as it was before
+  (including the artist row and the analysis files).
+- Adding tracks to a playlist that already exists.
+- Creating the playlist with `skud to-rekordbox --apply`: Rekordbox showed it at the top level
+  with the track. Deleting that playlist and track in Rekordbox left the library as it was (only
+  Rekordbox's own bookkeeping differed). Rekordbox keeps a trace of every deleted playlist in
+  `masterPlaylists6.xml`, so that file ends up with one more node: this is normal.
+
+Not verified:
+
+- Rekordbox 7, and Windows. `pyrekordbox` lists Rekordbox 6.7.7 and 7.0.9 as tested; Skud refuses
+  anything but the version it was run against.
+- The effect on Rekordbox Cloud Library sync and on USB export.
+
+## Testing a change on a copy
+
+Never test a write on a real library. With Rekordbox closed:
+
+```bash
+mkdir /tmp/rbtest && cp ~/Library/Pioneer/rekordbox/master.db ~/Library/Pioneer/rekordbox/*.xml /tmp/rbtest/
+REKORDBOX_DB_PATH=/tmp/rbtest/master.db REKORDBOX_PLAYLIST=skud skud to-rekordbox --apply
+```
+
+then compare the copy with the original table by table (`pyrekordbox` can open both) and check
+that only the tables listed above differ.

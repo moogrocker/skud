@@ -14,6 +14,9 @@ First public version.
   `whoami`).
 - Optional Rekordbox integration: exact match by file, reviewed matches by name, version-aware
   matching, `check-library --audit`. Read-only.
+- `skud to-rekordbox` (off by default): adds new downloads, with their tags, to a Rekordbox
+  playlist created if missing. Dry run unless `--apply`, backup first, refuses while Rekordbox is
+  open, tested with Rekordbox 6.8.2 only.
 - `skud setup` wizard, `skud doctor` diagnostics, `skud self-update`.
 - Bundled ffmpeg and deno, used when the system has none.
 - Settings in a `config.toml` in the user's config folder; data in the user's data folder.

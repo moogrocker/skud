@@ -131,20 +131,49 @@ def _choose_cookie_browser() -> None:
         print(f"  Unknown browser {choice!r}.")
 
 
-def _offer_rekordbox() -> None:
-    found = find_rekordbox_db()
+DEFAULT_REKORDBOX_PLAYLIST = "skud"
+
+
+def _offer_rekordbox(*, announce_missing: bool = False) -> None:
+    configured = get_config().rekordbox_db_path
+    found = configured or find_rekordbox_db()
     if found is None:
+        if announce_missing:
+            print("\nNo Rekordbox library found. Set rekordbox_db_path in "
+                  f"{dirs.config_file()} to its master.db.")
         return
-    if _ask_yes_no(
-        f"\nRekordbox library found ({found}).\nUse it to skip tracks you already own?",
-        default=True,
-    ):
+    if configured is None:
+        if not _ask_yes_no(
+            f"\nRekordbox library found ({found}).\nUse it to skip tracks you already own?",
+            default=True,
+        ):
+            return
         settings.update_user_config({"rekordbox_db_path": found})
-        try:
-            import pyrekordbox  # noqa: F401
-        except ImportError:
-            print("  Rekordbox support is an optional extra: install it with\n"
-                  "    uv tool install --force 'skud[rekordbox]'")
+    try:
+        import pyrekordbox  # noqa: F401
+    except ImportError:
+        print("  Rekordbox support is an optional extra: install it with\n"
+              "    uv tool install --force 'skud[rekordbox]'")
+    _offer_rekordbox_playlist()
+
+
+def _offer_rekordbox_playlist() -> None:
+    """Opt in to `skud to-rekordbox`: the playlist new downloads are added to."""
+    current = get_config().rekordbox_playlist
+    if not _ask_yes_no(
+        "\nAdd new downloads to a Rekordbox playlist for you (`skud to-rekordbox`)?\n"
+        "It writes to your Rekordbox library: a backup is made first, and only while\n"
+        "Rekordbox is closed.",
+        default=current is not None,
+    ):
+        if current:
+            settings.update_user_config({}, remove=("rekordbox_playlist",))
+            print("  Turned off.")
+        return
+    name = _ask("Playlist name (created in Rekordbox if it does not exist)",
+                current or DEFAULT_REKORDBOX_PLAYLIST)
+    settings.update_user_config({"rekordbox_playlist": name})
+    print(f"  Saved. `skud to-rekordbox --apply` adds new tracks to {name!r}, creating it if needed.")
 
 
 def _is_interactive() -> bool:
@@ -155,6 +184,13 @@ def _is_interactive() -> bool:
 def _require_terminal() -> None:
     if not _is_interactive():
         raise UserFacingError("`skud setup` needs an interactive terminal.")
+
+
+def run_rekordbox_setup() -> None:
+    """`skud setup --rekordbox`: only the Rekordbox questions."""
+    _require_terminal()
+    _offer_rekordbox(announce_missing=True)
+    print(f"\nSaved to {dirs.config_file()}")
 
 
 def run_cookies_setup() -> None:

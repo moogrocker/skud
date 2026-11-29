@@ -170,6 +170,18 @@ def check_rekordbox() -> Check:
                     "library configured but Rekordbox support is not installed",
                     "pip install 'skud[rekordbox]'   (uv: uv sync --extra rekordbox)",
                 )
+            if cfg.rekordbox_playlist:
+                from .rekordbox_writer import TESTED_REKORDBOX_VERSIONS, rekordbox_version
+                version = rekordbox_version(cfg.rekordbox_db_path)
+                note = f", to-rekordbox adds to playlist {cfg.rekordbox_playlist!r}"
+                if version not in TESTED_REKORDBOX_VERSIONS:
+                    return Check(
+                        "Rekordbox", Status.WARN,
+                        f"{cfg.rekordbox_db_path}{note}; Rekordbox {version or '?'} was not "
+                        "tested for writing",
+                        "to-rekordbox will refuse unless --allow-untested-version",
+                    )
+                return Check("Rekordbox", Status.OK, f"{cfg.rekordbox_db_path}{note} (Rekordbox {version})")
             return Check("Rekordbox", Status.OK, str(cfg.rekordbox_db_path))
         return Check(
             "Rekordbox", Status.FAIL, f"rekordbox_db_path not found: {cfg.rekordbox_db_path}",

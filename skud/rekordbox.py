@@ -19,6 +19,7 @@ class RbTrack:
     length_s: Optional[int] = None
     remixer: str = ""
     filename: str = ""
+    folder_path: str = ""     # full path of the audio file, as Rekordbox stores it
 
     @property
     def full_title(self) -> str:
@@ -28,36 +29,46 @@ class RbTrack:
         return self.title
 
 
+def _tracks_from(rb) -> list[RbTrack]:
+    """Every track of an opened Rekordbox database (untitled ones included: they still
+    own a file that must not be added a second time)."""
+    tracks: list[RbTrack] = []
+    for content in rb.get_content():
+        tracks.append(RbTrack(
+            artist=(content.Artist.Name or "").strip() if content.Artist else "",
+            title=(content.Title or "").strip(),
+            length_s=int(content.Length) if content.Length else None,
+            remixer=(getattr(content, "RemixerName", None) or "").strip(),
+            filename=content.FileNameL or "",
+            folder_path=content.FolderPath or "",
+        ))
+    return tracks
+
+
 def _load_from_db(db_path: Path) -> list[RbTrack]:
     from pyrekordbox import Rekordbox6Database
 
-    rb = Rekordbox6Database(path=str(db_path))
-    tracks: list[RbTrack] = []
-    for content in rb.get_content():
-        title = (content.Title or "").strip()
-        artist = (content.Artist.Name or "").strip() if content.Artist else ""
-        if title:
-            tracks.append(RbTrack(
-                artist=artist,
-                title=title,
-                length_s=int(content.Length) if content.Length else None,
-                remixer=(getattr(content, "RemixerName", None) or "").strip(),
-                filename=content.FileNameL or "",
-            ))
-    return tracks
+    return _tracks_from(Rekordbox6Database(path=str(db_path)))
 
 
 class RekordboxLibrary:
     def __init__(self, tracks: list[RbTrack], source: str):
-        self.tracks = tracks
+        self.tracks = [t for t in tracks if t.title]   # what name matching works on
         self.source = source
         self._by_video_id: dict[str, RbTrack] = {}
+        self._paths: set[str] = set()
         for track in tracks:
+            if track.folder_path:
+                self._paths.add(track.folder_path)
             for video_id in _VIDEO_ID_IN_NAME.findall(track.filename):
                 self._by_video_id.setdefault(video_id, track)
 
     def __len__(self) -> int:
         return len(self.tracks)
+
+    def has_path(self, path: str) -> bool:
+        """True if Rekordbox already holds exactly this file."""
+        return path in self._paths
 
     def find_by_video_id(self, video_id: str) -> Optional[RbTrack]:
         """The Rekordbox track whose file name carries this YouTube video ID, if any."""

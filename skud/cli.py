@@ -41,9 +41,13 @@ def cmd_list_tracks(args) -> None:
 
 
 def cmd_setup(args) -> None:
-    from .setup_wizard import run_cookies_setup, run_google_setup, run_setup
+    from .setup_wizard import (
+        run_cookies_setup, run_google_setup, run_rekordbox_setup, run_setup,
+    )
     if args.google:
         run_google_setup()
+    elif args.rekordbox:
+        run_rekordbox_setup()
     elif args.cookies:
         run_cookies_setup()
     else:
@@ -114,6 +118,57 @@ def cmd_add(args) -> None:
     print(f"Tracking: {pl['title']} ({pl['item_count']} videos)")
     print(f"  {sync.sync_playlist(playlist_id)}")
     print("\nNext: `skud download-new` to fetch the new tracks.")
+
+
+def _print_rekordbox_plan(plan, shown: int = 15) -> None:
+    pl = plan.playlist
+    where = f"exists, {pl.size} tracks" if pl.exists else "will be created"
+    print(f"\nRekordbox playlist {pl.name!r}: {where}")
+    print(f"To add: {len(plan.to_add)} track(s)")
+    for c in plan.to_add[:shown]:
+        print(f"    {(c.artist + ' – ') if c.artist else ''}{c.title}"[:100])
+    if len(plan.to_add) > shown:
+        print(f"    ... and {len(plan.to_add) - shown} more")
+    skipped = []
+    if plan.already_there:
+        skipped.append(f"{len(plan.already_there)} already in Rekordbox")
+    if plan.file_missing:
+        skipped.append(f"{len(plan.file_missing)} file not found")
+    if skipped:
+        print("Skipped: " + ", ".join(skipped))
+
+
+def cmd_to_rekordbox(args) -> None:
+    """Add the downloaded tracks to a Rekordbox playlist. Off unless a playlist is configured."""
+    from . import rekordbox_writer as rw
+    from .errors import UserFacingError
+
+    cfg = get_config()
+    playlist = args.playlist or cfg.rekordbox_playlist
+    if not playlist:
+        raise UserFacingError(
+            "`to-rekordbox` is off. Turn it on with `skud setup --rekordbox` "
+            "(or set rekordbox_playlist in the config)."
+        )
+    if not cfg.rekordbox_db_path or not cfg.rekordbox_db_path.is_file():
+        raise UserFacingError("Your Rekordbox library is not configured: run `skud setup --rekordbox`.")
+
+    plan = rw.make_plan(playlist, cfg.rekordbox_db_path, limit=args.limit)
+    _print_rekordbox_plan(plan)
+    if not plan.to_add:
+        print("\nNothing to add.")
+        return
+    if not args.apply:
+        print("\nDry run: nothing was written. To write, close Rekordbox, then run:\n"
+              "  skud to-rekordbox --apply")
+        return
+
+    result = rw.apply_plan(plan, cfg.rekordbox_db_path, allow_untested=args.allow_untested_version)
+    created = " (playlist created)" if result.created_playlist else ""
+    print(f"\nAdded {result.added} track(s) to {playlist!r}{created}.")
+    print(f"Backup of your library: {result.backup}")
+    print("Open Rekordbox: it offers to analyse the new tracks, click OK.\n"
+          "To undo: close Rekordbox and copy the files from that backup folder back.")
 
 
 def cmd_sync(args) -> None:
@@ -449,6 +504,8 @@ def main() -> None:
     p_setup = sub.add_parser("setup", help="Guided setup: music folder, Rekordbox, Google")
     p_setup.add_argument("--google", action="store_true",
                          help="Only create your Google OAuth client (private playlists)")
+    p_setup.add_argument("--rekordbox", action="store_true",
+                         help="Only set up Rekordbox (library, and the playlist for to-rekordbox)")
     p_setup.add_argument("--cookies", action="store_true",
                          help="Only choose a browser whose cookies YouTube downloads may use")
     p_setup.set_defaults(func=cmd_setup)
@@ -487,6 +544,20 @@ def main() -> None:
     )
     p_add.add_argument("url", metavar="URL_OR_ID", help="Playlist URL or ID")
     p_add.set_defaults(func=cmd_add)
+
+    # to-rekordbox
+    p_rb = sub.add_parser(
+        "to-rekordbox",
+        help="Add downloaded tracks to a Rekordbox playlist (off by default; see `setup --rekordbox`)",
+    )
+    p_rb.add_argument("--apply", action="store_true",
+                      help="Write to Rekordbox (without it: only show what would happen)")
+    p_rb.add_argument("--playlist", metavar="NAME",
+                      help="Target playlist (default: rekordbox_playlist from the config)")
+    p_rb.add_argument("--limit", "-n", type=int, metavar="N", help="Add at most N tracks")
+    p_rb.add_argument("--allow-untested-version", action="store_true",
+                      help="Write even if your Rekordbox version was not tested")
+    p_rb.set_defaults(func=cmd_to_rekordbox)
 
     # sync
     p_sync = sub.add_parser("sync", help="Sync your playlists and every tracked public playlist")

@@ -30,6 +30,7 @@ class Config:
     embed_thumbnail: bool = True
     rekordbox_db_path: Optional[Path] = None    # path to master.db
     rekordbox_match_threshold: float = 80.0     # minimum score (0-100) to flag a duplicate
+    rekordbox_playlist: Optional[str] = None    # `skud to-rekordbox` target; None = feature off
     cookies_from_browser: Optional[str] = None  # e.g. "chrome", "firefox", "edge"
     cookies_file: Optional[Path] = None         # path to a Netscape cookies.txt
 
@@ -80,6 +81,7 @@ def _load() -> Config:
         embed_thumbnail=str(get("embed_thumbnail", "true")).lower() == "true",
         rekordbox_db_path=get_path("rekordbox_db_path"),
         rekordbox_match_threshold=float(get("rekordbox_match_threshold", 80)),
+        rekordbox_playlist=str(get("rekordbox_playlist") or "").strip() or None,
         cookies_from_browser=get("cookies_from_browser") or None,
         cookies_file=get_path("cookies_file"),
     )
