@@ -1,0 +1,492 @@
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone, timedelta
+from typing import Optional
+
+from .config import get_config
+from .models import Playlist, Track, TrackState
+
+
+def _get_conn() -> sqlite3.Connection:
+    cfg = get_config()
+    conn = sqlite3.connect(str(cfg.db_path))
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    return conn
+
+
+@contextmanager
+def conn_ctx():
+    conn = _get_conn()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS playlists (
+    id              TEXT PRIMARY KEY,
+    title           TEXT NOT NULL,
+    description     TEXT DEFAULT '',
+    privacy         TEXT DEFAULT '',
+    item_count      INTEGER NOT NULL DEFAULT 0,
+    folder_name     TEXT NOT NULL,
+    last_synced_at  TIMESTAMP,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS tracks (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    playlist_id     TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    video_id        TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    channel         TEXT DEFAULT '',
+    position        INTEGER,
+    duration_s      INTEGER,
+    state           TEXT NOT NULL DEFAULT 'NEW',
+    file_path       TEXT,
+    file_size_bytes INTEGER,
+    parsed_artist   TEXT,
+    parsed_title    TEXT,
+    error_message   TEXT,
+    retry_count     INTEGER NOT NULL DEFAULT 0,
+    archived_at     TIMESTAMP,
+    first_seen_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    downloaded_at   TIMESTAMP,
+    UNIQUE (playlist_id, video_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tracks_state ON tracks(state);
+CREATE INDEX IF NOT EXISTS idx_tracks_playlist_state ON tracks(playlist_id, state);
+
+CREATE TABLE IF NOT EXISTS download_jobs (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id         INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    started_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    finished_at      TIMESTAMP,
+    status           TEXT NOT NULL,
+    bytes_downloaded INTEGER,
+    error_message    TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_track ON download_jobs(track_id);
+
+CREATE TABLE IF NOT EXISTS quota_usage (
+    pt_date    TEXT PRIMARY KEY,
+    units_used INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS banned_playlists (
+    id          TEXT PRIMARY KEY,
+    title_hint  TEXT NOT NULL DEFAULT '',
+    banned_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS rkb_review (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id    INTEGER NOT NULL UNIQUE REFERENCES tracks(id) ON DELETE CASCADE,
+    rkb_artist  TEXT NOT NULL DEFAULT '',
+    rkb_title   TEXT NOT NULL DEFAULT '',
+    score       REAL NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pending',
+    reviewed_at TIMESTAMP
+);
+"""
+
+
+def ensure_schema() -> None:
+    with conn_ctx() as conn:
+        conn.executescript(_SCHEMA)
+        # Migrate legacy FAILED rows → NEW (FAILED state removed)
+        conn.execute("UPDATE tracks SET state='NEW' WHERE state='FAILED'")
+
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+
+def _ts(val: Optional[str]) -> Optional[datetime]:
+    return datetime.fromisoformat(val) if val else None
+
+
+def _row_to_playlist(row: sqlite3.Row) -> Playlist:
+    return Playlist(
+        id=row["id"],
+        title=row["title"],
+        description=row["description"] or "",
+        privacy=row["privacy"] or "",
+        item_count=row["item_count"],
+        folder_name=row["folder_name"],
+        last_synced_at=_ts(row["last_synced_at"]),
+        created_at=_ts(row["created_at"]),
+    )
+
+
+def _row_to_track(row: sqlite3.Row) -> Track:
+    return Track(
+        id=row["id"],
+        playlist_id=row["playlist_id"],
+        video_id=row["video_id"],
+        title=row["title"],
+        channel=row["channel"] or "",
+        position=row["position"],
+        duration_s=row["duration_s"],
+        state=TrackState(row["state"]),
+        file_path=row["file_path"],
+        file_size_bytes=row["file_size_bytes"],
+        parsed_artist=row["parsed_artist"],
+        parsed_title=row["parsed_title"],
+        error_message=row["error_message"],
+        retry_count=row["retry_count"],
+        archived_at=_ts(row["archived_at"]),
+        first_seen_at=_ts(row["first_seen_at"]),
+        last_seen_at=_ts(row["last_seen_at"]),
+        downloaded_at=_ts(row["downloaded_at"]),
+    )
+
+
+# ── Playlist DAOs ─────────────────────────────────────────────────────────────
+
+def upsert_playlist(pl_id: str, title: str, description: str = "",
+                    privacy: str = "", item_count: int = 0) -> str:
+    """Upsert playlist row; returns the stable folder_name (preserved across renames)."""
+    from .paths import sanitize_for_windows
+    with conn_ctx() as conn:
+        existing = conn.execute(
+            "SELECT folder_name FROM playlists WHERE id=?", (pl_id,)
+        ).fetchone()
+        folder_name = existing["folder_name"] if existing else sanitize_for_windows(title) + "_dwnld"
+        conn.execute(
+            """INSERT INTO playlists (id, title, description, privacy, item_count, folder_name)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 title=excluded.title,
+                 description=excluded.description,
+                 privacy=excluded.privacy,
+                 item_count=excluded.item_count""",
+            (pl_id, title, description, privacy, item_count, folder_name),
+        )
+    return folder_name
+
+
+def set_playlist_synced(playlist_id: str, item_count: int) -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            "UPDATE playlists SET last_synced_at=CURRENT_TIMESTAMP, item_count=? WHERE id=?",
+            (item_count, playlist_id),
+        )
+
+
+def get_all_playlists() -> list[Playlist]:
+    with conn_ctx() as conn:
+        rows = conn.execute("SELECT * FROM playlists ORDER BY title").fetchall()
+    return [_row_to_playlist(r) for r in rows]
+
+
+def get_playlist(playlist_id: str) -> Optional[Playlist]:
+    with conn_ctx() as conn:
+        row = conn.execute("SELECT * FROM playlists WHERE id=?", (playlist_id,)).fetchone()
+    return _row_to_playlist(row) if row else None
+
+
+# ── Track DAOs ────────────────────────────────────────────────────────────────
+
+def get_track_by_id(track_id: int) -> Optional[Track]:
+    with conn_ctx() as conn:
+        row = conn.execute("SELECT * FROM tracks WHERE id=?", (track_id,)).fetchone()
+    return _row_to_track(row) if row else None
+
+
+def get_tracks_for_playlist(playlist_id: str) -> list[Track]:
+    with conn_ctx() as conn:
+        rows = conn.execute(
+            "SELECT * FROM tracks WHERE playlist_id=? ORDER BY position ASC, first_seen_at ASC",
+            (playlist_id,),
+        ).fetchall()
+    return [_row_to_track(r) for r in rows]
+
+
+def get_track_by_video(playlist_id: str, video_id: str) -> Optional[Track]:
+    with conn_ctx() as conn:
+        row = conn.execute(
+            "SELECT * FROM tracks WHERE playlist_id=? AND video_id=?",
+            (playlist_id, video_id),
+        ).fetchone()
+    return _row_to_track(row) if row else None
+
+
+def insert_track(playlist_id: str, video_id: str, title: str,
+                 channel: str, position: int) -> Track:
+    with conn_ctx() as conn:
+        conn.execute(
+            """INSERT OR IGNORE INTO tracks (playlist_id, video_id, title, channel, position)
+               VALUES (?, ?, ?, ?, ?)""",
+            (playlist_id, video_id, title, channel, position),
+        )
+        row = conn.execute(
+            "SELECT * FROM tracks WHERE playlist_id=? AND video_id=?",
+            (playlist_id, video_id),
+        ).fetchone()
+    return _row_to_track(row)
+
+
+def update_track_seen(track_id: int, title: str, channel: str, position: int) -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            """UPDATE tracks SET title=?, channel=?, position=?,
+               last_seen_at=CURRENT_TIMESTAMP WHERE id=?""",
+            (title, channel, position, track_id),
+        )
+
+
+def archive_track(track_id: int) -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            "UPDATE tracks SET state='ARCHIVED', archived_at=CURRENT_TIMESTAMP WHERE id=?",
+            (track_id,),
+        )
+
+
+def delete_track(track_id: int) -> None:
+    with conn_ctx() as conn:
+        conn.execute("DELETE FROM tracks WHERE id=?", (track_id,))
+
+
+def reset_track_to_new(track_id: int) -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            "UPDATE tracks SET state='NEW', error_message=NULL WHERE id=?",
+            (track_id,),
+        )
+
+
+def reactivate_track(track_id: int, has_file: bool) -> None:
+    new_state = TrackState.DOWNLOADED if has_file else TrackState.NEW
+    with conn_ctx() as conn:
+        conn.execute(
+            """UPDATE tracks SET state=?, archived_at=NULL,
+               last_seen_at=CURRENT_TIMESTAMP WHERE id=?""",
+            (new_state.value, track_id),
+        )
+
+
+def set_track_downloading(track_id: int) -> None:
+    with conn_ctx() as conn:
+        conn.execute("UPDATE tracks SET state='DOWNLOADING' WHERE id=?", (track_id,))
+
+
+def set_track_downloaded(track_id: int, file_path: str, file_size_bytes: int,
+                         parsed_artist: Optional[str], parsed_title: Optional[str],
+                         duration_s: Optional[int]) -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            """UPDATE tracks SET state='DOWNLOADED', file_path=?, file_size_bytes=?,
+               parsed_artist=?, parsed_title=?, duration_s=?,
+               downloaded_at=CURRENT_TIMESTAMP WHERE id=?""",
+            (file_path, file_size_bytes, parsed_artist, parsed_title, duration_s, track_id),
+        )
+
+
+def set_track_failed(track_id: int, error_message: str, unavailable: bool = False) -> None:
+    state = "UNAVAILABLE" if unavailable else "NEW"
+    with conn_ctx() as conn:
+        conn.execute(
+            """UPDATE tracks SET state=?, error_message=?,
+               retry_count=retry_count+1 WHERE id=?""",
+            (state, error_message, track_id),
+        )
+
+
+def enqueue_tracks(track_ids: list[int]) -> int:
+    with conn_ctx() as conn:
+        result = conn.executemany(
+            "UPDATE tracks SET state='QUEUED' WHERE id=? AND state='NEW'",
+            [(tid,) for tid in track_ids],
+        )
+        return result.rowcount
+
+
+def get_new_tracks_count(playlist_id: str) -> int:
+    with conn_ctx() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM tracks WHERE playlist_id=? AND state='NEW'",
+            (playlist_id,),
+        ).fetchone()
+    return row[0]
+
+
+def recover_stale_downloads() -> int:
+    """Reset DOWNLOADING rows left by a previous crash back to QUEUED."""
+    with conn_ctx() as conn:
+        result = conn.execute(
+            "UPDATE tracks SET state='QUEUED' WHERE state='DOWNLOADING'"
+        )
+        return result.rowcount
+
+
+# ── Job DAOs ──────────────────────────────────────────────────────────────────
+
+def start_job(track_id: int) -> int:
+    with conn_ctx() as conn:
+        conn.execute(
+            "INSERT INTO download_jobs (track_id, status) VALUES (?, 'RUNNING')",
+            (track_id,),
+        )
+        row = conn.execute("SELECT last_insert_rowid()").fetchone()
+    return row[0]
+
+
+def finish_job(job_id: int, status: str, *,
+               error_message: Optional[str] = None,
+               bytes_downloaded: Optional[int] = None) -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            """UPDATE download_jobs
+               SET finished_at=CURRENT_TIMESTAMP, status=?,
+                   error_message=?, bytes_downloaded=?
+               WHERE id=?""",
+            (status, error_message, bytes_downloaded, job_id),
+        )
+
+
+def get_recent_jobs(limit: int = 200) -> list[sqlite3.Row]:
+    with conn_ctx() as conn:
+        rows = conn.execute(
+            """SELECT j.*, t.title AS track_title, t.video_id, t.playlist_id
+               FROM download_jobs j
+               JOIN tracks t ON t.id = j.track_id
+               ORDER BY j.started_at DESC LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    return rows
+
+
+# ── Quota ─────────────────────────────────────────────────────────────────────
+
+def _pt_today() -> str:
+    """Current date in America/Los_Angeles (PST -8, close enough for quota resets)."""
+    now_pt = datetime.now(tz=timezone(timedelta(hours=-8)))
+    return now_pt.strftime("%Y-%m-%d")
+
+
+def get_quota_used() -> int:
+    with conn_ctx() as conn:
+        row = conn.execute(
+            "SELECT units_used FROM quota_usage WHERE pt_date=?", (_pt_today(),)
+        ).fetchone()
+    return row[0] if row else 0
+
+
+def charge_quota(units: int) -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            """INSERT INTO quota_usage (pt_date, units_used) VALUES (?, ?)
+               ON CONFLICT(pt_date) DO UPDATE SET
+                 units_used = units_used + excluded.units_used""",
+            (_pt_today(), units),
+        )
+
+
+# ── Ban list ──────────────────────────────────────────────────────────────────
+
+def ban_playlist(playlist_id: str, title_hint: str = "") -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            """INSERT INTO banned_playlists (id, title_hint) VALUES (?, ?)
+               ON CONFLICT(id) DO NOTHING""",
+            (playlist_id, title_hint),
+        )
+        conn.execute("DELETE FROM playlists WHERE id=?", (playlist_id,))
+
+
+def unban_playlist(playlist_id: str) -> bool:
+    with conn_ctx() as conn:
+        result = conn.execute(
+            "DELETE FROM banned_playlists WHERE id=?", (playlist_id,)
+        )
+        return result.rowcount > 0
+
+
+def get_banned_playlists() -> list[sqlite3.Row]:
+    with conn_ctx() as conn:
+        return conn.execute(
+            "SELECT id, title_hint, banned_at FROM banned_playlists ORDER BY title_hint"
+        ).fetchall()
+
+
+def is_banned(playlist_id: str) -> bool:
+    with conn_ctx() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM banned_playlists WHERE id=?", (playlist_id,)
+        ).fetchone()
+    return row is not None
+
+
+# ── Rekordbox sync DAOs ───────────────────────────────────────────────────────
+
+def get_new_tracks_for_rkb() -> list:
+    """Return all NEW tracks not already present in rkb_review."""
+    with conn_ctx() as conn:
+        rows = conn.execute(
+            """SELECT * FROM tracks
+               WHERE state='NEW'
+               AND id NOT IN (SELECT track_id FROM rkb_review)"""
+        ).fetchall()
+    return [_row_to_track(r) for r in rows]
+
+
+def save_rkb_results(
+    auto_matched_ids: list[int],
+    review_items: list[tuple],   # (track_id, rkb_artist, rkb_title, score)
+) -> None:
+    """Persist one full RKB sync pass atomically."""
+    with conn_ctx() as conn:
+        for tid in auto_matched_ids:
+            conn.execute(
+                "UPDATE tracks SET state='DOWNLOADED', downloaded_at=CURRENT_TIMESTAMP WHERE id=?",
+                (tid,),
+            )
+        for tid, artist, title, score in review_items:
+            conn.execute(
+                """INSERT INTO rkb_review (track_id, rkb_artist, rkb_title, score)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(track_id) DO UPDATE SET
+                     rkb_artist=excluded.rkb_artist,
+                     rkb_title=excluded.rkb_title,
+                     score=excluded.score,
+                     status='pending',
+                     reviewed_at=NULL""",
+                (tid, artist, title, score),
+            )
+
+
+def get_pending_rkb_reviews() -> list:
+    with conn_ctx() as conn:
+        return conn.execute(
+            """SELECT r.track_id, r.rkb_artist, r.rkb_title, r.score,
+                      t.title, t.parsed_artist, t.parsed_title, t.channel, t.playlist_id
+               FROM rkb_review r
+               JOIN tracks t ON t.id = r.track_id
+               WHERE r.status = 'pending'
+               ORDER BY r.score DESC""",
+        ).fetchall()
+
+
+def resolve_rkb_review(track_id: int, matched: bool) -> None:
+    status = "matched" if matched else "rejected"
+    with conn_ctx() as conn:
+        conn.execute(
+            "UPDATE rkb_review SET status=?, reviewed_at=CURRENT_TIMESTAMP WHERE track_id=?",
+            (status, track_id),
+        )
+        if matched:
+            conn.execute(
+                "UPDATE tracks SET state='DOWNLOADED', downloaded_at=CURRENT_TIMESTAMP WHERE id=?",
+                (track_id,),
+            )

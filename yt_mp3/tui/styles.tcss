@@ -1,0 +1,177 @@
+/* ── App shell ─────────────────────────────────────────────────────────── */
+Screen {
+    background: $surface;
+}
+
+#main-container {
+    layout: horizontal;
+    height: 1fr;
+}
+
+/* ── Left pane: playlists ──────────────────────────────────────────────── */
+#playlist-pane {
+    width: 30;
+    min-width: 22;
+    border-right: solid $primary-darken-2;
+    padding: 0 1;
+}
+
+#playlist-pane-title {
+    background: $primary-darken-2;
+    color: $text;
+    padding: 0 1;
+    text-style: bold;
+    width: 100%;
+}
+
+#playlist-list {
+    height: 1fr;
+}
+
+/* ── Right pane: tracks ────────────────────────────────────────────────── */
+#track-pane {
+    width: 1fr;
+    padding: 0;
+}
+
+#track-pane-title {
+    background: $primary-darken-2;
+    color: $text;
+    padding: 0 1;
+    text-style: bold;
+    width: 100%;
+}
+
+#track-table {
+    height: 1fr;
+}
+
+/* ── Status bar ────────────────────────────────────────────────────────── */
+#status-bar {
+    height: 1;
+    background: $primary-darken-3;
+    padding: 0 1;
+    color: $text-muted;
+}
+
+#status-bar.root-missing {
+    background: $error-darken-2;
+    color: $text;
+}
+
+/* ── Track state colors (applied via markup in DataTable cells) ─────────── */
+/* These are referenced via Rich markup in the Python code */
+
+/* ── Help screen ───────────────────────────────────────────────────────── */
+HelpScreen {
+    align: center middle;
+}
+
+#help-dialog {
+    width: 60;
+    height: auto;
+    max-height: 80%;
+    border: double $primary;
+    background: $surface;
+    padding: 1 2;
+}
+
+#help-title {
+    text-style: bold;
+    color: $accent;
+    text-align: center;
+    margin-bottom: 1;
+}
+
+/* ── Filter input ──────────────────────────────────────────────────────── */
+#filter-input {
+    dock: bottom;
+    height: 3;
+    border: solid $primary;
+    margin: 0 1 1 1;
+    display: none;
+}
+
+#filter-input.visible {
+    display: block;
+}
+
+/* ── Logs screen ───────────────────────────────────────────────────────── */
+LogsScreen {
+    align: center middle;
+}
+
+#logs-dialog {
+    width: 90%;
+    height: 80%;
+    border: double $primary;
+    background: $surface;
+}
+
+#logs-title {
+    background: $primary-darken-2;
+    padding: 0 1;
+    text-style: bold;
+}
+
+#logs-table {
+    height: 1fr;
+}
+
+/* ── Confirm screen ────────────────────────────────────────────────────────── */
+ConfirmScreen {
+    align: center middle;
+}
+
+#confirm-dialog {
+    width: 50;
+    height: auto;
+    border: double $warning;
+    background: $surface;
+    padding: 1 2;
+}
+
+#confirm-message {
+    text-align: center;
+    margin-bottom: 1;
+}
+
+#confirm-hint {
+    text-align: center;
+    color: $text-muted;
+}
+
+/* ── Rekordbox review screen ───────────────────────────────────────────────── */
+RkbReviewScreen {
+    align: center middle;
+}
+
+#rkb-dialog {
+    width: 90%;
+    height: 80%;
+    border: double $warning;
+    background: $surface;
+}
+
+#rkb-title {
+    background: $warning-darken-2;
+    padding: 0 1;
+    text-style: bold;
+}
+
+#rkb-help {
+    height: 1;
+    padding: 0 1;
+    color: $text-muted;
+}
+
+#rkb-table {
+    height: 1fr;
+}
+
+#rkb-detail {
+    height: 2;
+    padding: 0 1;
+    background: $primary-darken-3;
+    color: $text;
+}

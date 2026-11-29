@@ -1,0 +1,33 @@
+[project]
+name = "yt-mp3"
+version = "0.1.0"
+description = "DJ playlist tracker and downloader"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "google-api-python-client>=2.195.0",
+    "google-auth-oauthlib>=1.3.1",
+    "python-dotenv>=1.2.2",
+    "yt-dlp>=2026.3.17",
+    "textual>=0.85",
+    "mutagen>=1.47",
+    "rapidfuzz>=3.0",
+    "pyrekordbox>=0.4.4",
+]
+
+[project.optional-dependencies]
+rekordbox = ["pyrekordbox>=0.4"]
+
+[project.scripts]
+yt-mp3 = "yt_mp3.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "textual-dev>=1.5",
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+]

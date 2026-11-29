@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets
+.env
+client_secrets.json
+token.json
+
+# Database
+yt_mp3.db
+yt_mp3.db-shm
+yt_mp3.db-wal
+
+# Tool caches
+.firecrawl/
