@@ -586,6 +586,29 @@ def get_pending_rkb_reviews() -> list:
         ).fetchall()
 
 
+def get_pending_rkb_review_rows() -> list:
+    """Every pending review row, one per track (the review screen shows one per video)."""
+    with conn_ctx() as conn:
+        return conn.execute(
+            """SELECT r.track_id, r.rkb_artist, r.rkb_title, r.score
+               FROM rkb_review r WHERE r.status = 'pending' ORDER BY r.track_id""",
+        ).fetchall()
+
+
+def update_rkb_review(track_id: int, rkb_artist: str, rkb_title: str, score: float) -> None:
+    with conn_ctx() as conn:
+        conn.execute(
+            "UPDATE rkb_review SET rkb_artist=?, rkb_title=?, score=? WHERE track_id=? AND status='pending'",
+            (rkb_artist, rkb_title, score, track_id),
+        )
+
+
+def drop_pending_rkb_review(track_id: int) -> None:
+    """Forget a pending review: the track stays NEW and is checked again on the next pass."""
+    with conn_ctx() as conn:
+        conn.execute("DELETE FROM rkb_review WHERE track_id=? AND status='pending'", (track_id,))
+
+
 def resolve_rkb_review(track_id: int, matched: bool) -> None:
     """Record the user's answer. It applies to every copy of the same video whose review is
     still pending; copies already decided, or never reviewed, are left as they are."""

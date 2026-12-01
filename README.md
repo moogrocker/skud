@@ -142,7 +142,7 @@ Details, what changes in your library, and how to restore: [docs/rekordbox-write
 | `skud sync` | Sync your playlists and the tracked public ones |
 | `skud download-new [--limit N]` | Download the new tracks |
 | `skud list-playlists`, `list-tracks <id>`, `stats` | Look around |
-| `skud check-library [--audit]` | Compare with your Rekordbox library |
+| `skud check-library [--audit] [--rescore [--apply]]` | Compare with your Rekordbox library; `--rescore` re-scores the pending reviews (report only without `--apply`) |
 | `skud to-rekordbox [--apply]` | Add new tracks to a Rekordbox playlist (off by default) |
 | `skud ban <title>` / `unban <title>` | Stop / resume tracking a playlist (title, part of it, or ID) |
 | `skud list-banned` | Show the playlists you stopped tracking |

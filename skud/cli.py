@@ -428,6 +428,78 @@ def _audit_rekordbox_matches(library, threshold: float, *, revert: bool) -> None
           f"`skud download-new` fetches the NEW ones; confirm the rest with `v`.")
 
 
+def _rescore_pending_reviews(library, threshold: float, *, apply: bool) -> None:
+    """Score the reviews still waiting for a human again, with the current matcher.
+
+    Reviews queued by an older, looser matcher can carry a stale score or a candidate that
+    no longer qualifies. Dry run unless `apply`: nothing is written without it, and a
+    track is never marked as owned on a name match (only an exact file ID does that).
+    """
+    from .matcher import find_match
+
+    rows = db.get_pending_rkb_review_rows()
+    if not rows:
+        print("No pending Rekordbox review. Nothing to re-score.")
+        return
+
+    same: int = 0
+    changed: list[tuple] = []      # (track, old row, new match)
+    dropped: list[tuple] = []      # (track, old row): nothing acceptable remains
+    exact: list[tuple] = []        # (track, new match): now confirmed by file ID
+    for row in rows:
+        t = db.get_track_by_id(row["track_id"])
+        if t is None or t.state != TrackState.NEW:
+            continue
+        match = find_match(t.display_title, t.display_artist, library, threshold=threshold,
+                           video_id=t.video_id, duration_s=t.duration_s)
+        if match is None:
+            dropped.append((t, row))
+        elif match.kind == "id":
+            exact.append((t, match))
+        elif (match.rb_artist, match.rb_title, round(match.score)) == (
+                row["rkb_artist"], row["rkb_title"], round(row["score"])):
+            same += 1
+        else:
+            changed.append((t, row, match))
+
+    print(f"Re-scoring {len(rows)} pending review(s) with the current matcher:")
+    print(f"  unchanged:                          {same}")
+    print(f"  different score or candidate:       {len(changed)}")
+    print(f"  now confirmed by file (video ID):   {len(exact)}")
+    print(f"  NO LONGER A CANDIDATE:              {len(dropped)}\n")
+
+    def _line(label: str, artist: str, title: str) -> None:
+        print(f"{label} {artist} – {title}"[:118])
+
+    for t, row, m in changed:
+        _line("  YT:", t.display_artist, t.display_title)
+        _line(f"  was [{row['score']:3.0f}]", row["rkb_artist"], row["rkb_title"])
+        _line(f"  now [{m.score:3.0f}]", m.rb_artist, m.rb_title)
+    for t, m in exact:
+        _line("  YT:", t.display_artist, t.display_title)
+        _line("  exact file:", m.rb_artist, m.rb_title)
+    for t, row in dropped:
+        _line("  YT:", t.display_artist, t.display_title)
+        _line("  dropped, was:", row["rkb_artist"], row["rkb_title"])
+    if changed or exact or dropped:
+        print()
+
+    if not (changed or exact or dropped):
+        return
+    if not apply:
+        print("Dry run: nothing was changed. Add --apply to update the scores, mark the exact "
+              "file matches as in Rekordbox,\nand drop the reviews that no longer qualify "
+              "(those tracks stay NEW).")
+        return
+    for t, _row, m in changed:
+        db.update_rkb_review(t.id, m.rb_artist, m.rb_title, m.score)
+    for t, m in exact:
+        db.save_rkb_results([(t.id, m.rb_artist, m.rb_title)], [])
+    for t, _row in dropped:
+        db.drop_pending_rkb_review(t.id)
+    print(f"Updated {len(changed)} review(s), confirmed {len(exact)} by file, dropped {len(dropped)}.")
+
+
 def cmd_check_library(args) -> None:
     from .rekordbox import RekordboxLibrary
     from .matcher import scan_tracks
@@ -458,6 +530,15 @@ def cmd_check_library(args) -> None:
     if args.revert and not args.audit:
         print("ERROR: --revert only makes sense together with --audit.")
         sys.exit(1)
+    if args.apply and not args.rescore:
+        print("ERROR: --apply only makes sense together with --rescore.")
+        sys.exit(1)
+    if args.rescore:
+        if args.audit:
+            print("ERROR: use --rescore or --audit, not both.")
+            sys.exit(1)
+        _rescore_pending_reviews(library, threshold, apply=args.apply)
+        return
     if args.audit:
         _audit_rekordbox_matches(library, threshold, revert=args.revert)
         return
@@ -678,6 +759,14 @@ def main() -> None:
     p_chk.add_argument(
         "--revert", action="store_true",
         help="With --audit: set the tracks that no longer match back to NEW",
+    )
+    p_chk.add_argument(
+        "--rescore", action="store_true",
+        help="Score the reviews still pending (`v` in the app) again with the current matcher",
+    )
+    p_chk.add_argument(
+        "--apply", action="store_true",
+        help="With --rescore: write the changes (without it, only a report)",
     )
     p_chk.set_defaults(func=cmd_check_library)
 

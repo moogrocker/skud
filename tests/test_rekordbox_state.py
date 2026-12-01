@@ -161,6 +161,57 @@ def test_audit_with_nothing_to_audit(capsys):
     assert "Nothing to audit" in capsys.readouterr().out
 
 
+# ── re-scoring the reviews still pending ───────────────────────────────────────
+
+def _pending(title, vid, rb_artist, rb_title, score):
+    t = db.insert_track("PL1", vid, f"Artist - {title}", "Ch", 0)
+    db.save_rkb_results([], [(t.id, rb_artist, rb_title, score)])
+    return t
+
+
+def _rescore_setup():
+    keep = _pending("Blue Monday", "kkkkkkkkkkk", "Artist", "Blue Monday", 100.0)
+    stale = _pending("Neon Lights Tonight", "sssssssssss", "Artist", "Neon Lights Tonight Again Live In Berlin", 99.0)
+    gone = _pending("Midnight Express", "ggggggggggg", "Artist", "Midnight Express", 96.0)
+    exact = _pending("Alpha Centauri", "eeeeeeeeeee", "Artist", "Old guess", 80.0)
+    library = _library(
+        RbTrack("Artist", "Blue Monday"),
+        RbTrack("Artist", "Neon Lights Tonight Again Live In Berlin"),
+        RbTrack("Artist", "Midnight Express (Doe Remix)"),            # only a remix now
+        RbTrack("Artist", "Whatever", filename="x [eeeeeeeeeee].mp3"),
+    )
+    return keep, stale, gone, exact, library
+
+
+def test_rescore_is_a_dry_run_by_default(capsys):
+    keep, stale, gone, exact, library = _rescore_setup()
+    before = {r["track_id"]: (r["rkb_title"], r["score"]) for r in db.get_pending_rkb_review_rows()}
+    cli._rescore_pending_reviews(library, 75.0, apply=False)
+    out = capsys.readouterr().out
+    assert "NO LONGER A CANDIDATE:              1" in out
+    assert "now confirmed by file (video ID):   1" in out and "Dry run" in out
+    after = {r["track_id"]: (r["rkb_title"], r["score"]) for r in db.get_pending_rkb_review_rows()}
+    assert after == before
+    assert db.get_track_by_id(exact.id).state == TrackState.NEW
+
+
+def test_rescore_apply_updates_drops_and_confirms_only_by_file_id():
+    keep, stale, gone, exact, library = _rescore_setup()
+    cli._rescore_pending_reviews(library, 75.0, apply=True)
+    assert db.get_track_by_id(exact.id).state == TrackState.IN_REKORDBOX     # exact file ID
+    assert db.get_track_by_id(keep.id).state == TrackState.NEW               # a name match never does
+    assert db.get_track_by_id(gone.id).state == TrackState.NEW               # dropped, still downloadable
+    pending = {r["track_id"]: r["score"] for r in db.get_pending_rkb_review_rows()}
+    assert gone.id not in pending and exact.id not in pending
+    assert pending[keep.id] == 100.0
+    assert pending[stale.id] < 99.0                                          # the stale score was lowered
+
+
+def test_rescore_with_nothing_pending(capsys):
+    cli._rescore_pending_reviews(_library(), 75.0, apply=True)
+    assert "Nothing to re-score" in capsys.readouterr().out
+
+
 # ── the same video in two playlists is reviewed once ──────────────────────────
 
 def _twin(vid="dup"):
