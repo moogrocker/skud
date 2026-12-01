@@ -17,6 +17,21 @@ the new tracks as 320 kbps MP3, and skips what you already own in Rekordbox.
 - **Terminal app.** A full-screen interface (`skud`) and plain commands for scripting.
 - **Everything stays on your computer.** No server, no account with us.
 
+## What it looks like
+
+<p align="center">
+  <img src="docs/images/app.svg" alt="The Skud app: playlists on the left, their tracks and states on the right" width="900">
+</p>
+
+| | |
+|---|---|
+| <img src="docs/images/setup-welcome.svg" alt="First-run setup"> | <img src="docs/images/choose-playlists.svg" alt="Choosing which playlists to track"> |
+| The first-run setup. | Choosing which of your playlists to track. |
+| <img src="docs/images/review.svg" alt="Reviewing uncertain Rekordbox matches"> | <img src="docs/images/help.svg" alt="The key bindings"> |
+| Reviewing uncertain Rekordbox matches. | All the keys (`?` in the app). |
+
+*(Invented playlists and tracks. `uv run python scripts/screenshots.py` regenerates these images.)*
+
 ## Install
 
 You need one thing: [uv](https://docs.astral.sh/uv/). It also fetches the right Python. Skud

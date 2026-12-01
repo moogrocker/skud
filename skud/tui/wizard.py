@@ -186,8 +186,8 @@ class WizardScreen(Screen[WizardResult]):
             CheckList(
                 Selection("Public playlists   paste a URL, no account needed", "public",
                           self.state.want_public),
-                Selection("My YouTube account   pick from my own playlists "
-                          "(free Google project, about 10 minutes)", "google", self.state.want_google),
+                Selection("My YouTube account   my own playlists (about 10 min to set up)",
+                          "google", self.state.want_google),
                 id="sources-list",
             ),
         ], "[cyan]Space[/]  Check        [cyan]Enter[/]  Continue        [cyan]Esc[/]  Back"

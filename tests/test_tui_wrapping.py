@@ -136,3 +136,21 @@ async def test_every_wizard_step_fits_80x24(step):
         await screen._show()
         await settle(pilot)
         assert off_screen(app) == []
+
+
+@pytest.mark.parametrize("size", [(80, 24), (100, 30)])
+async def test_wizard_choices_are_not_cut_off(size):
+    """A SelectionList row that is too long is silently cut with an ellipsis."""
+    from skud.tui.widgets import CheckList
+    app = SkudApp(wizard=True)
+    async with app.run_test(size=size) as pilot:
+        await settle(pilot)
+        screen = app.screen
+        screen._index = screen._steps.index("sources")
+        await screen._show()
+        await settle(pilot)
+        checklist = screen.query_one(CheckList)
+        for index in range(checklist.option_count):
+            label = checklist.get_option_at_index(index).prompt
+            width = len(label.plain) if hasattr(label, "plain") else len(str(label))
+            assert width + 6 <= checklist.size.width, f"{label!r} does not fit in {checklist.size.width} columns"
