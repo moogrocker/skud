@@ -87,9 +87,11 @@ def apply_state(state: WizardState) -> None:
     if state.rekordbox_db is not None and (state.skip_owned or state.send_to_rekordbox):
         updates["rekordbox_db_path"] = state.rekordbox_db
     if state.rekordbox_db is not None and state.send_to_rekordbox:
+        updates["rekordbox_send"] = True
         updates["rekordbox_playlist"] = state.rekordbox_playlist.strip() or DEFAULT_REKORDBOX_PLAYLIST
+        updates["rekordbox_mode"] = "common"      # this step asks for one playlist
     else:
-        remove.append("rekordbox_playlist")
+        updates["rekordbox_send"] = False         # off, but the name stays for when it is turned on again
     settings.update_user_config(updates, remove=tuple(remove))
 
 
@@ -109,7 +111,7 @@ class WizardScreen(Screen[WizardResult]):
             download_root=cfg.download_root,
             rekordbox_db=library if library and Path(library).is_file() else None,
             rekordbox_playlist=cfg.rekordbox_playlist or DEFAULT_REKORDBOX_PLAYLIST,
-            send_to_rekordbox=cfg.rekordbox_playlist is not None,
+            send_to_rekordbox=cfg.rekordbox_send,
         )
         self._steps = steps_for(self.state)
         self._index = 0

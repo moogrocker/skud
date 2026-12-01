@@ -131,8 +131,10 @@ def test_rekordbox_setup_alone_can_turn_the_feature_off(tty, monkeypatch, rekord
     settings.update_user_config({"rekordbox_db_path": rekordbox_library, "rekordbox_playlist": "skud"})
     script(monkeypatch, ["n"])
     setup_wizard.run_rekordbox_setup()
-    assert "rekordbox_playlist" not in settings.read_user_config()
-    assert "rekordbox_db_path" in settings.read_user_config()     # the library itself stays
+    saved = settings.read_user_config()
+    assert saved["rekordbox_send"] is False and not get_config().rekordbox_send
+    assert saved["rekordbox_playlist"] == "skud"                  # the name is kept for later
+    assert "rekordbox_db_path" in saved                           # the library itself stays
 
 
 def test_rekordbox_setup_alone_keeps_the_current_name_as_default(tty, monkeypatch, rekordbox_library):

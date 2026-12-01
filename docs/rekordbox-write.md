@@ -42,7 +42,8 @@ removed them again when the track was deleted from the collection.
 
 ## Safeguards
 
-- Off unless `rekordbox_playlist` is set (`skud setup --rekordbox`) or `--playlist` is given.
+- Off unless `rekordbox_send` is on (`skud setup --rekordbox`; a configured `rekordbox_playlist` alone
+  also counts, as before) or `--playlist` is given. Turning it off keeps the playlist name.
 - Dry run by default.
 - Refuses while Rekordbox (or its agent) is running. `pyrekordbox` enforces the same rule.
 - Copies `master.db` and `masterPlaylists6.xml` into `<Skud data folder>/rekordbox-backups/` first

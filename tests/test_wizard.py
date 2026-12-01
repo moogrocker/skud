@@ -84,7 +84,9 @@ def test_apply_state_enables_to_rekordbox_with_the_chosen_name(tmp_path):
 def test_apply_state_can_turn_to_rekordbox_off(tmp_path):
     settings.update_user_config({"rekordbox_playlist": "skud"})
     wz.apply_state(wz.WizardState(download_root=tmp_path, rekordbox_db=tmp_path / "master.db", send_to_rekordbox=False))
-    assert "rekordbox_playlist" not in settings.read_user_config()
+    saved = settings.read_user_config()
+    assert saved["rekordbox_send"] is False and not get_config().rekordbox_send
+    assert saved["rekordbox_playlist"] == "skud"        # kept, so turning it on again remembers it
 
 
 # ── walking through the wizard ────────────────────────────────────────────────

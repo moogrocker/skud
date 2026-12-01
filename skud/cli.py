@@ -147,11 +147,11 @@ def cmd_to_rekordbox(args) -> None:
     from .errors import UserFacingError
 
     cfg = get_config()
-    playlist = args.playlist or cfg.rekordbox_playlist
+    playlist = args.playlist or (cfg.rekordbox_playlist if cfg.rekordbox_send else None)
     if not playlist:
         raise UserFacingError(
-            "`to-rekordbox` is off. Turn it on with `skud setup --rekordbox` "
-            "(or set rekordbox_playlist in the config)."
+            "Sending tracks to Rekordbox is off. Turn it on with `skud setup --rekordbox` "
+            "(or set rekordbox_send = true in the config), or give --playlist."
         )
     if not cfg.rekordbox_db_path or not cfg.rekordbox_db_path.is_file():
         raise UserFacingError("Your Rekordbox library is not configured: run `skud setup --rekordbox`.")

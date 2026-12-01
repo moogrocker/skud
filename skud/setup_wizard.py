@@ -176,20 +176,24 @@ def _offer_rekordbox(*, announce_missing: bool = False) -> None:
 
 def _offer_rekordbox_playlist() -> None:
     """Opt in to `skud to-rekordbox`: the playlist new downloads are added to."""
-    current = get_config().rekordbox_playlist
+    cfg = get_config()
+    current = cfg.rekordbox_playlist
     if not _ask_yes_no(
         "\nAdd new downloads to a Rekordbox playlist for you (`skud to-rekordbox`)?\n"
         "It writes to your Rekordbox library: a backup is made first, and only while\n"
         "Rekordbox is closed.",
-        default=current is not None,
+        default=cfg.rekordbox_send,
     ):
-        if current:
-            settings.update_user_config({}, remove=("rekordbox_playlist",))
+        if cfg.rekordbox_send:
+            settings.update_user_config({"rekordbox_send": False})     # the name is kept for later
             print("  Turned off.")
         return
     name = _ask("Playlist name (created in Rekordbox if it does not exist)",
                 current or DEFAULT_REKORDBOX_PLAYLIST)
-    settings.update_user_config({"rekordbox_playlist": name})
+    updates = {"rekordbox_send": True, "rekordbox_playlist": name}
+    if get_config().rekordbox_mode == "per_playlist" and cfg.rekordbox_send is False:
+        updates["rekordbox_mode"] = "common"       # this prompt is about one playlist
+    settings.update_user_config(updates)
     print(f"  Saved. `skud to-rekordbox --apply` adds new tracks to {name!r}, creating it if needed.")
 
 

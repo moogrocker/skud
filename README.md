@@ -188,7 +188,9 @@ environment variable in capitals (`DOWNLOAD_ROOT`, ...), which wins over the fil
 | `cookies_file` | none | A Netscape `cookies.txt`, instead of a browser |
 | `rekordbox_db_path` | none | Your Rekordbox `master.db` |
 | `rekordbox_match_threshold` | `80` | Minimum score (0-100) to suggest a match |
-| `rekordbox_playlist` | none | Playlist `skud to-rekordbox` adds to. Unset = feature off |
+| `rekordbox_send` | `false` | Send new downloads to Rekordbox (`skud to-rekordbox`). Turning it off keeps the playlist name below |
+| `rekordbox_playlist` | none | The common Rekordbox playlist. If set while `rekordbox_send` is not, sending is on, to this one playlist (how it always worked) |
+| `rekordbox_mode` | `per_playlist` | Where tracks go: `per_playlist`, `common` or `both` (per-playlist and common modes arrive with the settings screen) |
 | `audio_bitrate` | `320` | MP3 bitrate |
 | `embed_thumbnail` | `true` | Cover art in the file |
 | `max_concurrent_downloads` | `2` | |

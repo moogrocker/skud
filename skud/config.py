@@ -30,7 +30,9 @@ class Config:
     embed_thumbnail: bool = True
     rekordbox_db_path: Optional[Path] = None    # path to master.db
     rekordbox_match_threshold: float = 80.0     # minimum score (0-100) to flag a duplicate
-    rekordbox_playlist: Optional[str] = None    # `skud to-rekordbox` target; None = feature off
+    rekordbox_playlist: Optional[str] = None    # the common playlist `skud to-rekordbox` adds to
+    rekordbox_send: bool = False                # `skud to-rekordbox` on or off (the name above is kept when off)
+    rekordbox_mode: str = "per_playlist"        # where tracks go: per_playlist | common | both
     cookies_from_browser: Optional[str] = None  # e.g. "chrome", "firefox", "edge"
     cookies_file: Optional[Path] = None         # path to a Netscape cookies.txt
 
@@ -41,6 +43,13 @@ def _read_toml() -> dict[str, Any]:
         return {}
     with path.open("rb") as f:
         return tomllib.load(f)
+
+
+REKORDBOX_MODES = ("per_playlist", "common", "both")
+
+
+def _as_bool(value: Any) -> bool:
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
 def _load() -> Config:
@@ -71,6 +80,16 @@ def _load() -> Config:
         elif not db_path.is_absolute():
             db_path = dirs.data_dir() / db_path
 
+    rekordbox_playlist = str(get("rekordbox_playlist") or "").strip() or None
+    # Until `rekordbox_send` is chosen, a configured playlist means "on", sending to that one
+    # playlist: this is what an existing config.toml (or REKORDBOX_PLAYLIST) has always meant.
+    explicit_send = get("rekordbox_send")
+    legacy = explicit_send in (None, "") and rekordbox_playlist is not None
+    rekordbox_send = legacy or (explicit_send not in (None, "") and _as_bool(explicit_send))
+    rekordbox_mode = str(get("rekordbox_mode") or "").strip().lower()
+    if rekordbox_mode not in REKORDBOX_MODES:
+        rekordbox_mode = "common" if legacy else "per_playlist"
+
     return Config(
         download_root=get_path("download_root") or dirs.default_download_dir(),
         db_path=db_path,
@@ -81,7 +100,9 @@ def _load() -> Config:
         embed_thumbnail=str(get("embed_thumbnail", "true")).lower() == "true",
         rekordbox_db_path=get_path("rekordbox_db_path"),
         rekordbox_match_threshold=float(get("rekordbox_match_threshold", 80)),
-        rekordbox_playlist=str(get("rekordbox_playlist") or "").strip() or None,
+        rekordbox_playlist=rekordbox_playlist,
+        rekordbox_send=rekordbox_send,
+        rekordbox_mode=rekordbox_mode,
         cookies_from_browser=get("cookies_from_browser") or None,
         cookies_file=get_path("cookies_file"),
     )
