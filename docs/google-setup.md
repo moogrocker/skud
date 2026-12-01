@@ -32,11 +32,17 @@ step, check the project name in the top bar: it must be the one you created.
    If Google opens the *Create credentials* wizard instead (from *APIs & Services →
    Credentials*): choose the YouTube Data API v3, then **User data** (Données utilisateur),
    and **Desktop app** at the end.
-6. **Publish the app**: <https://console.cloud.google.com/auth/audience> (*Audience*, Public)
-   → *Publish app* (Publier l'application) → confirm. **Do not skip this**: a project left in
-   *Testing* makes Google expire your login every 7 days. The notice about verification
-   "which can take 4-6 weeks" does not concern you: verification is only for apps shared with
-   many users.
+6. **Publish the app**. **Do not skip this**: a project left in *Testing* makes Google expire
+   your login every 7 days.
+   - First open *Branding* (<https://console.cloud.google.com/auth/branding>). The *Publish app*
+     button stays greyed out until the app has a **home page** and a **privacy policy link**.
+     Any web page you control works (for example this project's page on GitHub, in both
+     fields). Add its domain (`github.com`) under *Authorized domains* (Domaines autorisés),
+     then *Save*.
+   - Then <https://console.cloud.google.com/auth/audience> (*Audience*, Public) → *Publish app*
+     (Publier l'application) → confirm. The state becomes *In production*.
+   - The banner asking you to have the app verified, and the notice about "4-6 weeks", do not
+     concern you: verification is only for apps shared with many users.
 7. Run `skud setup --google` and give it that JSON file, then `skud login`. Then a checklist
    lets you choose which of your playlists to track (`skud playlists` or `p` in the app later).
 

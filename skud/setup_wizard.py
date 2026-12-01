@@ -38,10 +38,13 @@ Before each step, check the project name in the top bar: it must be the one you 
      If Google opens the "Create credentials" wizard instead: pick "User data"
      (Données utilisateur), then "Desktop app" at the end.
        {CONSOLE}/auth/clients
-  6. IMPORTANT: publish the app. Under "Audience" (Public), click "Publish app"
-     (Publier l'application) and confirm. If you skip this, Google disconnects you every
-     7 days. The "Testing" notice and the "verification can take weeks" warning Google
-     shows are not a problem: verification is only for apps shared with many people.
+  6. IMPORTANT: publish the app. If you skip this, Google disconnects you every 7 days.
+     First open "Branding": Google wants a home page and a privacy policy link before it
+     lets you publish. Any web page you control will do (for example this project's page
+     on GitHub, in both fields); add its domain under "Authorized domains" (Domaines
+     autorisés), then save. Then, under "Audience" (Public), click "Publish app"
+     (Publier l'application) and confirm. The banner asking you to have the app verified
+     is not for you: verification is only for apps shared with many people.
        {CONSOLE}/auth/audience
 """
 
