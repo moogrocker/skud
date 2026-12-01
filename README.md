@@ -1,5 +1,7 @@
 # Skud
 
+[![CI](https://github.com/moogrocker/skud/actions/workflows/ci.yml/badge.svg)](https://github.com/moogrocker/skud/actions/workflows/ci.yml)
+
 **Keep your DJ playlists in sync with your crates.** Skud mirrors YouTube playlists, downloads
 the new tracks as 320 kbps MP3, and skips what you already own in Rekordbox.
 
@@ -69,7 +71,7 @@ choice (see the [yt-dlp documentation](https://github.com/yt-dlp/yt-dlp)).
 
 Public and unlisted playlists work as they are. To sync playlists from your own account, Skud
 uses the YouTube Data API through **your own** Google Cloud project, so nothing is shared with
-anyone else. `skud setup` walks you through it, or see [docs/google-setup.md](docs/google-setup.md).
+anyone else. `skud setup --google` walks you through it, or see [docs/google-setup.md](docs/google-setup.md).
 
 ```bash
 skud login       # connect
@@ -143,6 +145,7 @@ Details, what changes in your library, and how to restore: [docs/rekordbox-write
 | `skud check-library [--audit]` | Compare with your Rekordbox library |
 | `skud to-rekordbox [--apply]` | Add new tracks to a Rekordbox playlist (off by default) |
 | `skud ban <title>` / `unban <title>` | Stop / resume tracking a playlist (title, part of it, or ID) |
+| `skud list-banned` | Show the playlists you stopped tracking |
 | `skud login`, `logout`, `whoami` | Your Google account |
 | `skud doctor` | Check the whole setup |
 | `skud self-update` | Upgrade yt-dlp (YouTube changes often) |

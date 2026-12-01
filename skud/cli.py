@@ -345,11 +345,11 @@ def cmd_playlists(args) -> None:
 def cmd_list_banned(_args) -> None:
     rows = db.get_banned_playlists()
     if not rows:
-        print("Ban list is empty.")
+        print("No ignored playlists.")
         return
-    print(f"\n{len(rows)} banned playlist(s):\n")
+    print(f"\n{len(rows)} ignored playlist(s):\n")
     for row in rows:
-        print(f"  {row['id']}  {row['title_hint'] or '(no hint)'}  (banned {row['banned_at'][:10]})")
+        print(f"  {row['id']}  {row['title_hint'] or '(no hint)'}  (ignored since {row['banned_at'][:10]})")
 
 
 def _audit_rekordbox_matches(library, threshold: float, *, revert: bool) -> None:
@@ -568,7 +568,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command")
 
     # setup / login / logout / whoami  (`auth` is the old name of `login`)
-    p_setup = sub.add_parser("setup", help="Guided setup: music folder, Rekordbox, Google")
+    p_setup = sub.add_parser("setup", help="First-run setup: a visual guide (music folder, what to track, Rekordbox)")
     p_setup.add_argument("--google", action="store_true",
                          help="Only create your Google OAuth client (private playlists)")
     p_setup.add_argument("--rekordbox", action="store_true",
@@ -698,7 +698,7 @@ def main() -> None:
     p_unban.set_defaults(func=cmd_unban)
 
     # list-banned
-    p_lb = sub.add_parser("list-banned", help="Show all banned playlist IDs")
+    p_lb = sub.add_parser("list-banned", help="Show the playlists you stopped tracking (ignored)")
     p_lb.set_defaults(func=cmd_list_banned)
 
     args = parser.parse_args()

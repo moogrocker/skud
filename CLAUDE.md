@@ -85,6 +85,10 @@ ARCHIVED → NEW | DOWNLOADED  (track re-added to the playlist)
 
 ## Tests
 
+TUI tests use Textual's headless pilot (`app.run_test(size=...)`; `asyncio_mode = "auto"` in
+`pyproject.toml`). Never break a paragraph by hand with `\n` in TUI text: `tests/test_tui_wrapping.py`
+checks wrapping at 80 and 100 columns.
+
 `tests/conftest.py` (autouse) points `SKUD_CONFIG_DIR` / `SKUD_DATA_DIR` at a temp folder, clears
 config environment variables (a developer's `.env` must not leak in) and resets
 `skud.config._config`. Network, Google and Rekordbox are faked.

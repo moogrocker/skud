@@ -4,6 +4,11 @@ Things that were considered, what was found, and what was decided. Not a roadmap
 
 ## Done
 
+- **Visual first-run setup**: `skud setup` (and the first launch) walks through the music folder,
+  what to track and Rekordbox in the app itself. The Google step still leaves the app for a text
+  flow (`skud setup --google`).
+- **Choosing which playlists to track**: account playlists are opt-in, picked in a checklist
+  (`skud playlists`, or `p` in the app); new ones are reported, never tracked on their own.
 - **Add new downloads to a Rekordbox playlist**: `skud to-rekordbox`, off by default. What it
   changes, how it was tested and what is still unverified: [rekordbox-write.md](rekordbox-write.md).
 

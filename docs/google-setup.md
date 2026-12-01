@@ -5,7 +5,8 @@ skud reads your YouTube playlists through the YouTube Data API. For that, you cr
 only by you, on your computer: no credit card, nothing is sent to anyone else.
 
 The quickest path is the guided command, which prints these steps with direct links and
-saves the credentials for you (the general `skud setup` offers it too, at its Google step):
+saves the credentials for you (the visual `skud setup` offers it too: at its Google step it leaves the app for the
+terminal, runs this same flow, then returns to the app):
 
 ```
 skud setup --google

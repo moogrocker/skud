@@ -42,6 +42,10 @@ Track states: `NEW → QUEUED → DOWNLOADING → DOWNLOADED`, plus `UNAVAILABLE
 - Tests never touch your real settings or data: `tests/conftest.py` points `SKUD_CONFIG_DIR` and
   `SKUD_DATA_DIR` at a temporary folder and clears config environment variables.
 - Anything that talks to YouTube, Google or Rekordbox is faked in tests.
+- The app is tested headless with Textual's pilot (`app.run_test(size=...)`, see `tests/test_tui.py`).
+  `asyncio_mode = "auto"` is set in `pyproject.toml`, so `async def test_...` needs no marker.
+  `tests/test_tui_wrapping.py` checks the prose at 80 and 100 columns: do not break paragraphs
+  by hand with `\n` in TUI text, let Textual wrap it.
 - A bug fix comes with a test that fails without it.
 
 ## A matching change?
