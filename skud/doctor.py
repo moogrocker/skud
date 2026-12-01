@@ -137,7 +137,7 @@ def check_youtube_access() -> Check:
         return Check("YouTube access", Status.OK, f"using cookies file {cfg.cookies_file}")
     return Check(
         "YouTube access", Status.OK,
-        "anonymous (fine; if YouTube answers HTTP 403: `skud self-update`, then `skud setup --cookies`)",
+        "anonymous (if downloads fail with HTTP 403: `skud self-update`)",
     )
 
 
@@ -153,7 +153,7 @@ def check_google_auth() -> Check:
         return Check(
             "Google account", Status.WARN,
             "no OAuth client configured (needed to sync playlists)",
-            "skud setup",
+            "skud setup --google",
         )
     return Check("Google account", Status.WARN, "client configured but not connected", "skud login")
 
@@ -191,7 +191,7 @@ def check_rekordbox() -> Check:
     if found:
         return Check(
             "Rekordbox", Status.OK,
-            f"found {found}, not used (to use it: `skud setup`, or set rekordbox_db_path)",
+            f"found {found}, not used (to use it: `skud setup --rekordbox`, or set rekordbox_db_path)",
         )
     return Check("Rekordbox", Status.OK, "not configured (optional)")
 

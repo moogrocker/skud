@@ -468,6 +468,12 @@ def ban_playlist(playlist_id: str, title_hint: str = "") -> None:
         conn.execute("DELETE FROM playlists WHERE id=?", (playlist_id,))
 
 
+def delete_playlist(playlist_id: str) -> None:
+    """Stop tracking a playlist without remembering it as ignored (its tracks go with it)."""
+    with conn_ctx() as conn:
+        conn.execute("DELETE FROM playlists WHERE id=?", (playlist_id,))
+
+
 def unban_playlist(playlist_id: str) -> bool:
     with conn_ctx() as conn:
         result = conn.execute(

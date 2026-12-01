@@ -82,6 +82,8 @@ class TrackTable(DataTable):
 class MainScreen(Screen):
     BINDINGS = [
         Binding("a",     "add_playlist",      "Add"),
+        Binding("p",     "choose_playlists",  "Playlists"),
+        Binding("x",     "untrack_playlist",  "Untrack"),
         Binding("y",     "sync_all",          "Sync"),
         Binding("r",     "rkb_sync",          "Check RKB"),
         Binding("v",     "show_rkb_review",   "Review RKB"),
@@ -93,8 +95,8 @@ class MainScreen(Screen):
         Binding("f",     "cycle_filter",      "NEW only"),
         Binding("/",     "focus_search",      "Search"),
         Binding("escape","blur_search",       "Clear search", show=False),
-        Binding("o",     "open_folder",       "Folder"),
-        Binding("l",     "show_logs",         "Logs"),
+        Binding("o",     "open_folder",       "Folder", show=False),
+        Binding("l",     "show_logs",         "Logs", show=False),
         Binding("?",     "show_help",         "Help"),
     ]
 
@@ -396,6 +398,46 @@ class MainScreen(Screen):
                     self._selected_ids.add(tid)
                 self._render_tracks()
 
+    def action_choose_playlists(self) -> None:
+        from .chooser import PlaylistChooserScreen
+        self.app.push_screen(PlaylistChooserScreen(), callback=self._choice_made)
+
+    def _choice_made(self, choice) -> None:
+        from .. import playlists
+        if choice is None or choice.empty:
+            return
+        summary = playlists.summarize(playlists.apply_choice(choice))
+        self._refresh_playlists()
+        self._update_status()
+        self.app.notify(summary + ".", severity="information")
+        if choice.track:
+            self.app.action_sync(None)     # fetch the tracks of the playlists just chosen
+
+    def action_untrack_playlist(self) -> None:
+        from rich.markup import escape
+
+        from .. import playlists
+        entry = next((e for e in playlists.build_entries() if e.id == self._current_playlist_id), None)
+        if entry is None:
+            return
+        message = f"Stop tracking '{escape(entry.title)}'?"
+        if entry.kept:
+            message += f"\n{entry.kept} downloaded or owned track(s) leave Skud's list (your MP3 files stay)."
+        message += "\nPress p to choose it again."
+        self.app.push_screen(
+            ConfirmScreen(message), callback=lambda ok: self._untrack_confirmed(entry) if ok else None
+        )
+
+    def _untrack_confirmed(self, entry) -> None:
+        from rich.markup import escape
+
+        from .. import playlists
+        playlists.untrack(entry)
+        self._current_playlist_id = self._loaded_playlist_id = None
+        self._refresh_playlists()
+        self._update_status()
+        self.app.notify(f"No longer tracking {escape(entry.title)}.", severity="information")
+
     def action_add_playlist(self) -> None:
         self.app.push_screen(AddPlaylistScreen(), callback=self._add_playlist_chosen)
 
@@ -538,6 +580,8 @@ class HelpScreen(ModalScreen):
             yield Static(
                 "  [cyan]↑ ↓[/]     Move            [cyan]→[/]  Tracks     [cyan]←[/]  Playlists\n"
                 "  [cyan]a[/]       Add a public playlist (paste its URL)\n"
+                "  [cyan]p[/]       Choose which playlists to track (checklist)\n"
+                "  [cyan]x[/]       Stop tracking the current playlist\n"
                 "  [cyan]y[/]       Sync all playlists\n"
                 "  [cyan]d[/]       Download the selected (or current) track(s)\n"
                 "  [cyan]D[/]       Download ALL new tracks of the playlist\n"

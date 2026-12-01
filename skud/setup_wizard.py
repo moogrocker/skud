@@ -1,10 +1,11 @@
-"""`skud setup`: first-run wizard, plus the guided creation of a Google OAuth client."""
+"""Text-mode setup steps: Google OAuth client, browser cookies, Rekordbox. The visual first-run
+wizard is in tui/wizard.py; these are the parts `skud setup --google|--cookies|--rekordbox` run."""
 from __future__ import annotations
 
 from getpass import getpass
 from pathlib import Path
 
-from . import auth, dirs, doctor, settings
+from . import auth, dirs, settings
 from .config import get_config
 from .errors import UserFacingError
 from .platform import find_rekordbox_db
@@ -98,22 +99,6 @@ def _ask(question: str, default: str = "") -> str:
     return input(f"{question}{suffix}: ").strip() or default
 
 
-def _choose_download_folder() -> None:
-    current = get_config().download_root
-    while True:
-        raw = _ask("\nWhere should downloaded music go?", str(current))
-        folder = Path(raw).expanduser()
-        try:
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / ".skud-write-test").write_text("")
-            (folder / ".skud-write-test").unlink()
-        except OSError as e:
-            print(f"  Cannot write there ({e}). Pick another folder.")
-            continue
-        settings.update_user_config({"download_root": folder})
-        return
-
-
 def _choose_cookie_browser() -> None:
     print(COOKIES_EXPLANATION)
     browsers = supported_browsers()
@@ -198,27 +183,6 @@ def run_cookies_setup() -> None:
     _require_terminal()
     _choose_cookie_browser()
     print(f"\nSaved to {dirs.config_file()}")
-
-
-def run_setup() -> None:
-    """Everything a new user needs, in a few questions. Needs a terminal."""
-    _require_terminal()
-
-    print("\nWelcome to skud. A few questions, all can be changed later (`skud setup`).")
-    _choose_download_folder()
-    _offer_rekordbox()
-
-    if _ask_yes_no(
-        "\nConnect your Google account? Only needed for your own (private) playlists;\n"
-        "public playlists work without it.",
-        default=False,
-    ):
-        run_google_setup()
-
-    print("\nChecking your setup...\n")
-    print(doctor.format_report(doctor.run_checks()))
-    print(f"\nSaved to {dirs.config_file()}")
-    print("\nNext:  skud add <playlist url>   then   skud download-new")
 
 
 def needs_first_run(command: str | None) -> bool:

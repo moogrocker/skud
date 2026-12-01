@@ -38,14 +38,20 @@ Open a new terminal and run `skud`. Update later with `uv tool upgrade skud`.
 ## Quick start
 
 ```bash
-skud setup                      # music folder, Rekordbox, Google (all optional)
+skud                            # the full-screen app. The first time, a short setup opens
 skud add <playlist url>         # start tracking a public or unlisted playlist
 skud download-new               # fetch the new tracks
-skud                            # the full-screen app (press a there to add a playlist)
 ```
 
-The first time you run `skud`, `skud add`, `skud sync` or `skud download-new` in a terminal,
-the setup questions are asked for you.
+**The first time** you run `skud` in a terminal, a short visual setup opens: the Skud logo, then
+a few screens you move through with `Enter`, `Space` (check a box) and `Esc` (back):
+
+1. where your music goes;
+2. what to track: public playlists, and / or your own YouTube account (checkboxes);
+3. your Rekordbox library, if Skud finds one (checkboxes);
+4. a health check (ffmpeg, deno, yt-dlp...), then the app opens.
+
+You can run it again any time with `skud setup`.
 
 ### If something does not work
 
@@ -68,8 +74,21 @@ anyone else. `skud setup` walks you through it, or see [docs/google-setup.md](do
 ```bash
 skud login       # connect
 skud whoami      # prove it works
-skud sync        # sync your playlists and every tracked public playlist
+skud playlists   # choose which of your playlists to track (a checklist)
+skud sync        # sync the playlists you chose and every tracked public playlist
 ```
+
+### Choosing which playlists to track
+
+Your account may have dozens of playlists, so Skud never tracks them on its own. Right after you
+connect (and any time later with `p` in the app, or `skud playlists`), a checklist lists them:
+`Space` checks or unchecks, `a` checks all, `n` none, `Enter` saves. Unchecked ones are left alone.
+
+- A playlist you create later shows up as **new** and is not tracked until you check it; the app
+  tells you when it finds some.
+- To stop tracking one: uncheck it, or press `x` on it in the app, or `skud ban <title>`.
+  This removes it from Skud's list (including which tracks you downloaded); your MP3 files stay.
+- Playlists added by URL are not affected by your account: they are tracked until you remove them.
 
 ## Rekordbox
 
@@ -115,20 +134,22 @@ Details, what changes in your library, and how to restore: [docs/rekordbox-write
 | Command | What it does |
 |---|---|
 | `skud` | Full-screen app |
-| `skud setup` | Guided setup (`--google`, `--cookies`, `--rekordbox`: only that part) |
+| `skud setup` | The visual setup (`--google`, `--cookies`, `--rekordbox`: only that part, in text) |
+| `skud playlists [--list]` | Choose which of your playlists to track (`--list` prints them) |
 | `skud add <url>` | Track a public or unlisted playlist |
 | `skud sync` | Sync your playlists and the tracked public ones |
 | `skud download-new [--limit N]` | Download the new tracks |
 | `skud list-playlists`, `list-tracks <id>`, `stats` | Look around |
 | `skud check-library [--audit]` | Compare with your Rekordbox library |
 | `skud to-rekordbox [--apply]` | Add new tracks to a Rekordbox playlist (off by default) |
-| `skud ban <id>` / `unban <id>` | Stop / resume tracking a playlist |
+| `skud ban <title>` / `unban <title>` | Stop / resume tracking a playlist (title, part of it, or ID) |
 | `skud login`, `logout`, `whoami` | Your Google account |
 | `skud doctor` | Check the whole setup |
 | `skud self-update` | Upgrade yt-dlp (YouTube changes often) |
 
 In the full-screen app: `↑ ↓` move, `→` / `←` switch between tracks and playlists, `a` add a
-public playlist, `y` sync, `space` select, `d` download selected, `D` download all new, `r` check
+public playlist, `p` choose which playlists to track, `x` stop tracking the current one, `y` sync,
+`space` select, `d` download selected, `D` download all new, `r` check
 against Rekordbox, `v` review matches, `f` show only new tracks, `/` search, `o` open the music
 folder, `l` download log, `?` help.
 

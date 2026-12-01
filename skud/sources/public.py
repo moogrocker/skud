@@ -41,7 +41,7 @@ def parse_playlist_id(text: str) -> str:
     if playlist_id in _PRIVATE_BY_NATURE:
         raise PlaylistUnavailable(
             f"'{_PRIVATE_BY_NATURE[playlist_id]}' is always private. Connect your Google "
-            "account (`skud setup`) to sync it."
+            "account (`skud setup --google`) to sync it."
         )
     if playlist_id.startswith("RD"):
         raise PlaylistUnavailable(
@@ -94,7 +94,7 @@ class PublicPlaylistSource:
             raise PlaylistUnavailable(
                 f"Could not read playlist {playlist_id}: {reason}\n"
                 "Public and unlisted playlists work without an account. Private ones need "
-                "your Google account (`skud setup`) or browser cookies "
+                "your Google account (`skud setup --google`) or browser cookies "
                 "(cookies_from_browser in the config)."
             ) from e
         if not info:

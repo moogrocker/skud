@@ -157,6 +157,7 @@ def test_sync_all_combines_account_and_public(monkeypatch):
     yt = FakeSource("youtube", items=[_item("a")], playlists=[_meta("PLmine", "Mine")])
     pub = FakeSource("public", items=[_item("b")], playlists=[_meta("PLpub", "Pub")])
     _use(monkeypatch, public=pub, youtube=yt, connected=True)
+    db.upsert_playlist("PLmine", "Mine", source="youtube")        # the user chose it
     sync.add_public_playlist("PLpub")
     reports = sync.sync_all_playlists()
     assert {r.playlist_id for r in reports} == {"PLmine", "PLpub"}

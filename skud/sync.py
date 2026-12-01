@@ -43,33 +43,47 @@ def add_and_sync_public(url_or_id: str) -> tuple[RemotePlaylist, SyncReport]:
 def sync_all_playlists(
     on_progress: Optional[Callable[[int, int, str], None]] = None,
     on_warning: Optional[Callable[[str], None]] = None,
+    on_new_playlists: Optional[Callable[[list[RemotePlaylist]], None]] = None,
 ) -> list[SyncReport]:
-    """Sync the user's account playlists (when connected) and every tracked public playlist.
+    """Sync the tracked playlists: the account ones the user chose, and the public ones.
 
-    on_progress(index, total, title) is called before each playlist. Problems with one
-    source (expired login, quota) become warnings so the others still sync; if nothing
-    could be synced at all, the first error is raised.
+    Account playlists nobody has decided about are not tracked here: on_new_playlists
+    receives them so the user can be asked. on_progress(index, total, title) is called
+    before each playlist. Problems with one source (expired login, quota) become warnings
+    so the others still sync; if nothing could be synced at all, the first error is raised.
     """
     warn = on_warning or (lambda _msg: None)
     banned = {row["id"] for row in db.get_banned_playlists()}
     plan: list[tuple[str, str, str]] = []  # (playlist_id, title, source)
     errors: list[UserFacingError] = []
+    undecided: list[RemotePlaylist] = []
 
     if auth.is_connected():
         try:
             for pl in get_source(SOURCE_YOUTUBE).list_playlists():
-                if pl["id"] not in banned:
-                    _store(pl, SOURCE_YOUTUBE)
-                    plan.append((pl["id"], pl["title"], SOURCE_YOUTUBE))
+                if pl["id"] in banned:
+                    continue
+                if db.get_playlist(pl["id"]) is None:
+                    undecided.append(pl)      # on the account, never chosen: ask, do not track
+                    continue
+                _store(pl, SOURCE_YOUTUBE)
+                plan.append((pl["id"], pl["title"], SOURCE_YOUTUBE))
         except UserFacingError as e:
             errors.append(e)
             warn(f"Google account: {e}")
+    if undecided and on_new_playlists:
+        on_new_playlists(undecided)
 
     planned = {pid for pid, _, _ in plan}
     for pl in db.get_all_playlists():
         if pl.source == SOURCE_PUBLIC and pl.id not in banned and pl.id not in planned:
             plan.append((pl.id, pl.title, SOURCE_PUBLIC))
 
+    if not plan and not errors and undecided:
+        raise NothingToSync(
+            f"{len(undecided)} playlist(s) found on your account, none chosen yet. "
+            "Choose which ones to track: press `p` in the app, or run `skud playlists`."
+        )
     if not plan and not errors:
         raise NothingToSync(
             "Nothing to sync yet. Add a public playlist (press `a` in the app, or "

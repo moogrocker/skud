@@ -8,9 +8,6 @@ from skud.models import SyncReport
 from skud.tui import screens
 from skud.tui.app import SkudApp
 
-pytestmark = pytest.mark.asyncio
-
-
 @pytest.fixture(autouse=True)
 def quiet_app(monkeypatch):
     db.ensure_schema()

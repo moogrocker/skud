@@ -10,7 +10,7 @@ class AuthRequired(UserFacingError):
 
 
 class ClientNotConfigured(UserFacingError):
-    """No OAuth client credentials were found; `skud setup` explains how to create one."""
+    """No OAuth client credentials were found; `skud setup --google` explains how to create one."""
 
 
 class YouTubeApiError(UserFacingError):

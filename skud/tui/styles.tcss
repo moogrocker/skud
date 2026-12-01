@@ -216,3 +216,110 @@ AddPlaylistScreen {
     margin-top: 1;
     color: $text-muted;
 }
+
+/* ── Playlist chooser ──────────────────────────────────────────────────────── */
+PlaylistChooserScreen {
+    align: center middle;
+}
+
+#chooser-dialog {
+    width: 90%;
+    max-width: 110;
+    height: 85%;
+    border: double $primary;
+    background: $surface;
+    padding: 1 2;
+}
+
+#chooser-title {
+    text-style: bold;
+    color: $accent;
+}
+
+#chooser-note {
+    height: auto;
+    color: $text-muted;
+    margin-bottom: 1;
+}
+
+#chooser-list {
+    height: 1fr;
+}
+
+#chooser-count {
+    height: 1;
+    margin-top: 1;
+}
+
+#chooser-hint {
+    height: 1;
+    color: $text-muted;
+}
+
+/* ── Setup wizard ──────────────────────────────────────────────────────────── */
+WizardScreen {
+    align: center middle;
+}
+
+#wizard {
+    width: 88;
+    height: auto;
+    max-height: 100%;
+    border: round $primary;
+    background: $surface;
+    padding: 1 3;
+}
+
+#wizard-brand {
+    height: 1;
+    margin-bottom: 1;
+}
+
+#wizard-progress {
+    height: 1;
+    margin-bottom: 1;
+}
+
+#wizard-body {
+    height: auto;
+}
+
+#logo {
+    height: auto;
+    margin-bottom: 1;
+    content-align: center middle;
+}
+
+.wizard-question {
+    text-style: bold;
+    color: $accent;
+    margin-bottom: 1;
+}
+
+.wizard-note {
+    color: $text-muted;
+    margin-bottom: 1;
+    height: auto;
+}
+
+.wizard-text {
+    height: auto;
+}
+
+#wizard-error {
+    height: auto;
+    color: $error;
+    margin-top: 1;
+}
+
+#wizard-hint {
+    height: auto;
+    color: $text-muted;
+    margin-top: 1;
+}
+
+#sources-list, #rekordbox-list {
+    height: auto;
+    max-height: 10;
+    margin-bottom: 1;
+}

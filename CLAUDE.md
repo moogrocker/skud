@@ -47,7 +47,11 @@ skud/matcher.py, rekordbox.py     matching against a Rekordbox library (read-onl
 skud/rekordbox_writer.py          `to-rekordbox`: the ONLY code that writes to a Rekordbox library
                                   (opt-in, dry run by default, backup, Rekordbox must be closed,
                                   tested versions only; see docs/rekordbox-write.md)
-skud/doctor.py, setup_wizard.py, settings.py   diagnostics, first-run wizard, config.toml writer
+skud/doctor.py, settings.py       diagnostics, config.toml writer
+skud/playlists.py                 which playlists are tracked (tracked / ignored / new), the user's choice
+skud/setup_wizard.py              text setup steps (Google, cookies, Rekordbox) run by `setup --google|...`
+skud/tui/wizard.py                the visual first-run wizard; chooser.py the playlist checklist;
+                                  widgets.py CheckList (Space checks, Enter submits); logo.py the wordmark
 skud/errors.py  UserFacingError: shown as a message, never a traceback
 skud/tui/       Textual app
 ```
@@ -67,6 +71,11 @@ ARCHIVED → NEW | DOWNLOADED  (track re-added to the playlist)
 ```
 
 **Key design decisions:**
+- Account playlists are opt-in: sync tracks only playlists already in the DB and reports the
+  undecided ("new") ones; the user chooses in the checklist. Untracking an account playlist bans it
+  (remembered); untracking a public one just deletes it so `skud add` still works.
+- Textual: never return `screen.dismiss(...)` from a callback (it gets awaited and raises); a
+  SelectionList filled after creation has no highlighted row until you set `highlighted`.
 - `folder_name` is frozen at the time a playlist is first upserted; renaming the YouTube playlist does not rename it (used for DB lookups, not the filesystem).
 - All downloads go to one flat `download_root` folder (one file per video, named `… [videoID].mp3`, which is what makes the exact Rekordbox match possible). Staged in `.incoming/` so cloud-sync tools do not pick up partial files, then moved.
 - Never write to a Rekordbox library from anywhere but `rekordbox_writer.py`, and never test a

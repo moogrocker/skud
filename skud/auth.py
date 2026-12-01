@@ -1,7 +1,7 @@
 """Google OAuth, bring-your-own-client.
 
 Each user creates a personal Google Cloud project and OAuth "Desktop app" client
-(see docs/google-setup.md and `skud setup`). The client is read from, in order:
+(see docs/google-setup.md and `skud setup --google`). The client is read from, in order:
 
 1. OAUTH_CLIENT_ID / OAUTH_CLIENT_SECRET environment variables (legacy CLIENT_ID /
    CLIENT_SECRET are still accepted),
@@ -107,10 +107,10 @@ def load_client_config() -> Optional[dict]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except ValueError as e:
-            raise ClientNotConfigured(f"{path} is not valid JSON ({e}). Run `skud setup`.") from e
+            raise ClientNotConfigured(f"{path} is not valid JSON ({e}). Run `skud setup --google`.") from e
         if "installed" not in data:
             raise ClientNotConfigured(
-                f"{path} is not a 'Desktop app' client. Run `skud setup` and create one."
+                f"{path} is not a 'Desktop app' client. Run `skud setup --google` and create one."
             )
         return data
     return None
@@ -132,7 +132,7 @@ def _build_flow() -> InstalledAppFlow:
     config = load_client_config()
     if config is None:
         raise ClientNotConfigured(
-            "No Google OAuth client configured. Run `skud setup` (about 10 minutes, once)."
+            "No Google OAuth client configured. Run `skud setup --google` (about 10 minutes, once)."
         )
     return InstalledAppFlow.from_client_config(config, SCOPES, autogenerate_code_verifier=True)
 

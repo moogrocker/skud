@@ -6,10 +6,11 @@ from .config import get_config
 from .models import TrackState
 
 
-def cmd_list_playlists(_args) -> None:
+def cmd_list_playlists(args) -> None:
     playlists = db.get_all_playlists()
     if not playlists:
-        print("No playlists found. Run 'skud sync' first.")
+        print("No playlist tracked yet. Press `a` in the app or run `skud add <url>`; "
+              "for your own playlists run `skud playlists`.")
         return
     print(f"\n{len(playlists)} playlists:\n")
     for i, pl in enumerate(playlists, 1):
@@ -17,11 +18,13 @@ def cmd_list_playlists(_args) -> None:
         synced = pl.last_synced_at.strftime("%Y-%m-%d %H:%M") if pl.last_synced_at else "never"
         flag = f"  [{new_count} NEW]" if new_count else ""
         tag = "  (public)" if pl.source == "public" else ""
-        print(f"  {i:3}. [{pl.item_count:4} videos]{flag}  {pl.title}{tag}  (last synced: {synced})")
+        ident = f"  id: {pl.id}" if args.ids else ""
+        print(f"  {i:3}. [{pl.item_count:4} videos]{flag}  {pl.title}{tag}  (last synced: {synced}){ident}")
 
 
 def cmd_list_tracks(args) -> None:
-    playlist = db.get_playlist(args.playlist)
+    from . import playlists
+    playlist = playlists.resolve_tracked(args.playlist)
     if playlist is None:
         print(f"Playlist {args.playlist!r} not found. Run 'skud sync' first.")
         sys.exit(1)
@@ -41,9 +44,7 @@ def cmd_list_tracks(args) -> None:
 
 
 def cmd_setup(args) -> None:
-    from .setup_wizard import (
-        run_cookies_setup, run_google_setup, run_rekordbox_setup, run_setup,
-    )
+    from .setup_wizard import _require_terminal, run_cookies_setup, run_google_setup, run_rekordbox_setup
     if args.google:
         run_google_setup()
     elif args.rekordbox:
@@ -51,7 +52,9 @@ def cmd_setup(args) -> None:
     elif args.cookies:
         run_cookies_setup()
     else:
-        run_setup()
+        _require_terminal()
+        from .tui.app import SkudApp
+        SkudApp(wizard=True).run()
 
 
 def cmd_login(args) -> None:
@@ -179,14 +182,22 @@ def cmd_sync(args) -> None:
     print(f"Quota remaining today: {remaining}/{cfg.daily_quota_units}")
 
     if args.playlist:
-        reports = [sync.sync_playlist(args.playlist)]
+        from . import playlists
+        found = playlists.resolve_tracked(args.playlist)
+        reports = [sync.sync_playlist(found.id if found else args.playlist)]
     else:
         from . import auth
         if not auth.is_connected() and any(p.source == "youtube" for p in db.get_all_playlists()):
             print("Note: Google account not connected, skipping your own playlists "
                   "(`skud login` to include them).")
         print("Fetching playlists...")
-        reports = sync.sync_all_playlists(on_warning=lambda msg: print(f"WARNING: {msg}"))
+        reports = sync.sync_all_playlists(
+            on_warning=lambda msg: print(f"WARNING: {msg}"),
+            on_new_playlists=lambda new: print(
+                f"Note: {len(new)} new playlist(s) on your account are not tracked yet. "
+                "Choose them with `skud playlists`."
+            ),
+        )
 
     for report in reports:
         print(f"  {report}")
@@ -273,17 +284,62 @@ def cmd_download_new(args) -> None:
 
 
 def cmd_ban(args) -> None:
-    title_hint = args.title or ""
-    db.ban_playlist(args.id, title_hint)
-    print(f"Banned {args.id!r}  (hint: {title_hint or '—'}). Playlist removed from DB.")
+    """Stop tracking a playlist: by title (or part of it) or by ID."""
+    from . import playlists
+    target = playlists.resolve_tracked(args.id)
+    if target is None:                      # not tracked: an ID the user got elsewhere
+        db.ban_playlist(args.id, args.title or "")
+        print(f"{args.id!r} will be ignored from now on.")
+        return
+    entry = next(e for e in playlists.build_entries() if e.id == target.id)
+    playlists.untrack(entry)
+    if entry.source == "public":
+        print(f"No longer tracking {target.title!r}. Add its URL again to track it later.")
+    else:
+        print(f"No longer tracking {target.title!r} (its tracks leave Skud's list, your MP3 files stay). "
+              "Choose it again with `skud playlists`.")
 
 
 def cmd_unban(args) -> None:
-    removed = db.unban_playlist(args.id)
-    if removed:
-        print(f"Unbanned {args.id!r}. It will be tracked on next sync.")
+    """Track an ignored playlist again."""
+    from . import playlists
+    pid = playlists.resolve_ignored(args.id) or args.id
+    if db.unban_playlist(pid):
+        print(f"{args.id!r} is no longer ignored: run `skud sync` to track it.")
     else:
-        print(f"Playlist {args.id!r} was not in the ban list.")
+        print(f"{args.id!r} was not in the ignored list. See `skud list-banned`.")
+
+
+def cmd_playlists(args) -> None:
+    """Choose which playlists Skud tracks (all of them on your account, plus public ones)."""
+    import sys
+
+    from . import playlists
+
+    entries, note = playlists.load_entries()
+    if args.list or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print(f"\n{note}\n" if note else "")
+        if not entries:
+            print("No playlists. Add one with `skud add <url>`, or connect your account: `skud setup --google`.")
+            return
+        print(f"  {'':3}  {'status':<8}  {'videos':>6}  title / id")
+        for i, e in enumerate(entries, 1):
+            print(f"  {i:3}  {e.status:<8}  {e.item_count:>6}  {e.title}   [{e.id}]")
+        if any(e.status == "new" for e in entries):
+            print("\nNew playlists are not tracked until you choose them: run `skud playlists`.")
+        return
+
+    from .tui.chooser import run_chooser_app
+    choice = run_chooser_app()
+    if choice is None or choice.empty:
+        print("No change.")
+        return
+    counts = playlists.apply_choice(choice)
+    print(playlists.summarize(counts) + ".")
+    if choice.track:
+        print("Fetching the tracks of the new playlists...")
+        for report in sync.sync_all_playlists():
+            print(f"  {report}")
 
 
 def cmd_list_banned(_args) -> None:
@@ -481,6 +537,20 @@ def cmd_stats(_args) -> None:
     print(f"Quota:     {db.get_quota_used()} used today")
 
 
+def _first_run_wizard() -> None:
+    """The setup wizard before a command that is not the full-screen app."""
+    from .errors import UserFacingError
+    from .tui.wizard import run_wizard_app
+
+    result = run_wizard_app()
+    if result and result.public_url:
+        try:
+            playlist, _ = sync.add_and_sync_public(result.public_url)
+            print(f"Tracking: {playlist['title']}")
+        except UserFacingError as e:
+            print(f"ERROR: {e}")
+
+
 def _version() -> str:
     from importlib.metadata import PackageNotFoundError, version
     try:
@@ -562,8 +632,16 @@ def main() -> None:
     p_sync.set_defaults(func=cmd_sync)
 
     # list-playlists
-    p_list = sub.add_parser("list-playlists", help="List all synced playlists")
+    p_list = sub.add_parser("list-playlists", help="List the tracked playlists")
+    p_list.add_argument("--ids", action="store_true", help="Also show each playlist's ID")
     p_list.set_defaults(func=cmd_list_playlists)
+
+    # playlists
+    p_pls = sub.add_parser(
+        "playlists", help="Choose which playlists to track (checklist; --list to print instead)"
+    )
+    p_pls.add_argument("--list", action="store_true", help="Print the playlists instead of the checklist")
+    p_pls.set_defaults(func=cmd_playlists)
 
     # list-tracks
     p_tracks = sub.add_parser("list-tracks", help="List tracks in a playlist")
@@ -608,15 +686,15 @@ def main() -> None:
     p_stats.set_defaults(func=cmd_stats)
 
     # ban
-    p_ban = sub.add_parser("ban", help="Ban a playlist (stop tracking it, remove from DB)")
-    p_ban.add_argument("id", metavar="PLAYLIST_ID")
+    p_ban = sub.add_parser("ban", help="Stop tracking a playlist (give its title, part of it, or its ID)")
+    p_ban.add_argument("id", metavar="PLAYLIST")
     p_ban.add_argument("--title", "-t", metavar="HINT",
                        help="Human-readable label stored alongside the ID")
     p_ban.set_defaults(func=cmd_ban)
 
     # unban
-    p_unban = sub.add_parser("unban", help="Remove a playlist from the ban list")
-    p_unban.add_argument("id", metavar="PLAYLIST_ID")
+    p_unban = sub.add_parser("unban", help="Track an ignored playlist again (title, part of it, or ID)")
+    p_unban.add_argument("id", metavar="PLAYLIST")
     p_unban.set_defaults(func=cmd_unban)
 
     # list-banned
@@ -626,17 +704,18 @@ def main() -> None:
     args = parser.parse_args()
 
     from .errors import UserFacingError
-    from .setup_wizard import needs_first_run, run_setup
+    from .setup_wizard import needs_first_run
 
     try:
-        if needs_first_run(args.command):
-            run_setup()
         db.ensure_schema()
+        first_run = needs_first_run(args.command)
 
         if args.command is None:
             from .tui.app import SkudApp
-            SkudApp().run()
+            SkudApp(wizard=first_run).run()      # the first run opens with the setup wizard
             return
+        if first_run:
+            _first_run_wizard()
         args.func(args)
     except UserFacingError as e:
         print(f"ERROR: {e}")

@@ -22,8 +22,9 @@ class SkudApp(App):
         Binding("q", "quit", "Quit"),
     ]
 
-    def __init__(self):
+    def __init__(self, wizard: bool = False):
         super().__init__()
+        self._wizard = wizard        # open the setup wizard first (first run, `skud setup`)
         self._download_semaphore: threading.Semaphore | None = None
         self._main_screen: MainScreen | None = None
 
@@ -39,12 +40,27 @@ class SkudApp(App):
             self.notify(f"Recovered {recovered} stale download(s).", severity="warning")
         self._main_screen = MainScreen()
         self.push_screen(self._main_screen)
+        if self._wizard:
+            from .wizard import WizardScreen
+            self.push_screen(WizardScreen(), callback=self._wizard_done)
         from .. import doctor
         for problem in doctor.download_blockers():
             self.notify(
                 f"{problem.name}: {problem.message}. Run `skud doctor`.",
                 severity="warning", timeout=15,
             )
+
+    def _wizard_done(self, result) -> None:
+        screen = self._main_screen
+        if screen is not None:
+            screen._refresh_playlists()
+            screen._update_status()
+        if result is None or not result.finished:
+            return
+        if result.public_url:
+            self.add_playlist_by_url(result.public_url)
+        if result.sync_after:
+            self.action_sync(None)
 
     # ── Add a public playlist ─────────────────────────────────────────────────
 
@@ -98,6 +114,12 @@ class SkudApp(App):
                     on_progress=_emit_progress,
                     on_warning=lambda m: self.call_from_thread(
                         self.notify, m, severity="warning", timeout=12
+                    ),
+                    on_new_playlists=lambda new: self.call_from_thread(
+                        self.notify,
+                        f"{len(new)} new playlist(s) on your account. "
+                        "Press p to choose which ones to track.",
+                        severity="information", timeout=15,
                     ),
                 )
         except Exception as e:

@@ -29,7 +29,8 @@ uv run textual run --dev skud/tui/app.py    # the app with hot reload and devtoo
 | `skud/binaries.py` | Finds ffmpeg and deno: the system's first, the bundled ones as a fallback. |
 | `skud/matcher.py`, `skud/rekordbox.py` | Matching against a Rekordbox library (read-only). |
 | `skud/doctor.py` | `skud doctor` checks. Add a check here when a new failure mode shows up. |
-| `skud/setup_wizard.py`, `skud/settings.py` | `skud setup` and writing `config.toml`. |
+| `skud/tui/wizard.py`, `skud/setup_wizard.py`, `skud/settings.py` | The visual first-run setup, the text setup steps (`setup --google`...), and writing `config.toml`. |
+| `skud/playlists.py`, `skud/tui/chooser.py` | Which playlists are tracked and the checklist to choose them. |
 | `skud/errors.py` | `UserFacingError`: its message is shown as is, without a traceback. |
 | `skud/tui/` | The Textual app. |
 

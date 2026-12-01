@@ -25,7 +25,8 @@ skud setup --google
    your login every 7 days.
 6. **Create the client** — <https://console.cloud.google.com/auth/clients> →
    *Create client* → type **Desktop app** → download the JSON.
-7. Run `skud setup --google` and give it that JSON file, then `skud login`.
+7. Run `skud setup --google` and give it that JSON file, then `skud login`. Then a checklist
+   lets you choose which of your playlists to track (`skud playlists` or `p` in the app later).
 
 Google's console is redesigned from time to time; if a menu is named differently, the
 older equivalent is *APIs & Services → OAuth consent screen* and *→ Credentials*.
