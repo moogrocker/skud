@@ -164,7 +164,7 @@ class WizardScreen(Screen[WizardResult]):
             Static(big_logo(), id="logo"),
             Static(
                 "Keep your DJ playlists in sync with your crates.\n\n"
-                "Skud mirrors YouTube playlists, downloads the new tracks as MP3,\n"
+                "Skud mirrors YouTube playlists, downloads the new tracks as MP3, "
                 "and skips what you already own in Rekordbox.\n\n"
                 "[dim]This takes about a minute. Everything stays on your computer.[/dim]",
                 classes="wizard-text",
@@ -206,8 +206,8 @@ class WizardScreen(Screen[WizardResult]):
             Label("Connect your YouTube account", classes="wizard-question"),
             Static(
                 "To read your own playlists, Skud uses a free Google project that belongs to you.\n\n"
-                "When you continue, Skud steps out to the terminal for a few minutes: it prints the\n"
-                "steps (with links), asks for the file you download, and opens your browser to sign in.\n"
+                "When you continue, Skud steps out to the terminal for a few minutes: it prints the "
+                "steps (with links), asks for the file you download, and opens your browser to sign in. "
                 "You come back here afterwards to choose which playlists to track.",
                 classes="wizard-text",
             ),

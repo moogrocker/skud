@@ -58,11 +58,11 @@ def _fmt_duration(secs: int | None) -> str:
 
 EMPTY_HINT = (
     "\n  [bold]Welcome to skud[/bold]\n\n"
-    "  No playlist yet. To start:\n\n"
-    "  [cyan]a[/]   Add a public playlist: paste its URL\n"
-    "       (public and unlisted playlists need no account)\n\n"
-    "  To sync your own playlists: quit, run [cyan]skud setup --google[/],\n"
-    "  then come back and press [cyan]y[/].\n"
+    "  No playlist yet.\n\n"
+    "  [cyan]a[/]  Add a public playlist by its URL. Public and unlisted "
+    "playlists need no account.\n\n"
+    "  To sync your own playlists, quit and run [cyan]skud setup --google[/], "
+    "then come back and press [cyan]y[/].\n"
 )
 
 
@@ -367,7 +367,7 @@ class MainScreen(Screen):
             count = len(already_downloaded)
             msg = (
                 f"{'This track is' if count == 1 else f'{count} tracks are'} already downloaded "
-                "or in your Rekordbox library.\n"
+                "or in your Rekordbox library. "
                 "Download again?"
             )
             def _on_confirm(confirmed: bool) -> None:
@@ -613,7 +613,7 @@ class AddPlaylistScreen(ModalScreen[str | None]):
         with Container(id="add-dialog"):
             yield Label("Add a public playlist", id="add-title")
             yield Static(
-                "Paste the playlist URL (or its ID). Public and unlisted playlists\n"
+                "Paste the playlist URL (or its ID). Public and unlisted playlists "
                 "need no account.",
                 id="add-help",
             )
