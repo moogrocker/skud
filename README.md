@@ -20,6 +20,10 @@ the new tracks as 320 kbps MP3, and skips what you already own in Rekordbox.
 ## What it looks like
 
 <p align="center">
+  <img src="docs/images/demo.gif" alt="A short tour of the Skud app" width="900">
+</p>
+
+<p align="center">
   <img src="docs/images/app.svg" alt="The Skud app: playlists on the left, their tracks and states on the right" width="900">
 </p>
 
@@ -30,7 +34,8 @@ the new tracks as 320 kbps MP3, and skips what you already own in Rekordbox.
 | <img src="docs/images/review.svg" alt="Reviewing uncertain Rekordbox matches"> | <img src="docs/images/help.svg" alt="The key bindings"> |
 | Reviewing uncertain Rekordbox matches. | All the keys (`?` in the app). |
 
-*(Invented playlists and tracks. `uv run python scripts/screenshots.py` regenerates these images.)*
+*(Invented playlists and tracks. `uv run python scripts/screenshots.py` regenerates the images,
+`scripts/record_demo.sh` the animation: it needs [vhs](https://github.com/charmbracelet/vhs).)*
 
 ## Install
 

@@ -48,6 +48,12 @@ Track states: `NEW → QUEUED → DOWNLOADING → DOWNLOADED`, plus `UNAVAILABLE
   by hand with `\n` in TUI text, let Textual wrap it.
 - A bug fix comes with a test that fails without it.
 
+## README images
+
+The screenshots and the animation use an invented library (`scripts/demo_data.py`), never real
+data. After a visible change to the app: `uv run python scripts/screenshots.py` regenerates
+`docs/images/*.svg`, and `scripts/record_demo.sh` the GIF (it needs [vhs](https://github.com/charmbracelet/vhs)).
+
 ## A matching change?
 
 The Rekordbox matcher is deliberately cautious: a wrong match silently hides a track the user
