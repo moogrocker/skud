@@ -81,23 +81,23 @@ class TrackTable(DataTable):
 
 class MainScreen(Screen):
     BINDINGS = [
+        Binding("?",     "show_help",         "Help"),
         Binding("a",     "add_playlist",      "Add"),
         Binding("p",     "choose_playlists",  "Playlists"),
-        Binding("x",     "untrack_playlist",  "Untrack"),
         Binding("y",     "sync_all",          "Sync"),
-        Binding("r",     "rkb_sync",          "Check RKB"),
-        Binding("v",     "show_rkb_review",   "Review RKB"),
         Binding("d",     "download_selected", "Download"),
-        Binding("D",     "download_all_new",  "Download all"),
+        Binding("D",     "download_all_new",  "All"),
+        Binding("x",     "untrack_playlist",  "Untrack"),
+        Binding("r",     "rkb_sync",          "Check"),
+        Binding("v",     "show_rkb_review",   "Review"),
         Binding("left",  "focus_playlists",   "Playlists", show=False),
         Binding("right", "focus_tracks",      "Tracks",    show=False),
         Binding("space", "toggle_select",     "Select",    show=False),
-        Binding("f",     "cycle_filter",      "NEW only"),
+        Binding("f",     "cycle_filter",      "New"),
         Binding("/",     "focus_search",      "Search"),
         Binding("escape","blur_search",       "Clear search", show=False),
         Binding("o",     "open_folder",       "Folder", show=False),
         Binding("l",     "show_logs",         "Logs", show=False),
-        Binding("?",     "show_help",         "Help"),
     ]
 
     _SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -382,9 +382,16 @@ class MainScreen(Screen):
             self._selected_ids.clear()
 
     def action_download_all_new(self) -> None:
-        tracks = [t for t in self._all_tracks if t.state == TrackState.NEW]
-        if tracks:
-            self.app.action_download([t.id for t in tracks])
+        ids = [t.id for t in self._all_tracks if t.state == TrackState.NEW]
+        if not ids:
+            return
+        count = len(ids)
+        msg = f"Download {'the' if count == 1 else f'all {count}'} new track{'' if count == 1 else 's'} of this playlist?"
+
+        def _on_confirm(confirmed: bool) -> None:
+            if confirmed:
+                self.app.action_download(ids)
+        self.app.push_screen(ConfirmScreen(msg), callback=_on_confirm)
 
     def action_toggle_select(self) -> None:
         table = self.query_one("#track-table", DataTable)
@@ -584,7 +591,7 @@ class HelpScreen(ModalScreen):
                 "  [cyan]x[/]       Stop tracking the current playlist\n"
                 "  [cyan]y[/]       Sync all playlists\n"
                 "  [cyan]d[/]       Download the selected (or current) track(s)\n"
-                "  [cyan]D[/]       Download ALL new tracks of the playlist\n"
+                "  [cyan]D[/]       Download ALL new tracks of the playlist (asks first)\n"
                 "  [cyan]space[/]   Select / unselect the current track\n"
                 "  [cyan]f[/]       Show only NEW tracks (toggle)\n"
                 "  [cyan]/[/]       Search by title or artist\n"

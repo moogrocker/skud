@@ -80,3 +80,59 @@ async def test_add_playlist_help_wraps_cleanly(size):
         await settle(pilot)
         for widget in prose(app.screen):
             assert_filled_greedily(widget, size[0])
+
+
+# ── an 80x24 terminal ─────────────────────────────────────────────────────────
+
+NARROW = (80, 24)
+
+
+def off_screen(app) -> list[str]:
+    width, height = app.size
+    return [
+        f"#{w.id} {w.region}"
+        for w in app.screen.walk_children()
+        if w.display and w.id and w.region.width and w.region.height
+        and (w.region.right > width or w.region.bottom > height)
+    ]
+
+
+def footer_keys(app) -> list[str]:
+    width = app.size.width
+    return [
+        k.key for k in app.screen.walk_children()
+        if type(k).__name__ == "FooterKey" and k.region.width and k.region.right <= width
+    ]
+
+
+async def test_main_screen_fits_80x24_and_help_stays_in_the_footer():
+    db.upsert_playlist("PLa", "Alpha")
+    for i in range(30):
+        db.insert_track("PLa", f"vid{i:08d}x"[:11], f"Artist - Song {i}", "Chan", i)
+    app = SkudApp()
+    async with app.run_test(size=NARROW) as pilot:
+        await settle(pilot)
+        assert off_screen(app) == []
+        assert "question_mark" in footer_keys(app), "the Help key must show at 80 columns"
+        for key, screen_cls in (("question_mark", screens.HelpScreen), ("escape", None),
+                                ("a", screens.AddPlaylistScreen), ("escape", None),
+                                ("D", screens.ConfirmScreen)):
+            await pilot.press(key)
+            await settle(pilot)
+            if screen_cls:
+                assert isinstance(app.screen, screen_cls)
+                assert off_screen(app) == [], screen_cls.__name__
+
+
+@pytest.mark.parametrize("step", ["welcome", "folder", "sources", "google"])
+async def test_every_wizard_step_fits_80x24(step):
+    app = SkudApp(wizard=True)
+    async with app.run_test(size=NARROW) as pilot:
+        await settle(pilot)
+        screen = app.screen
+        screen.state.want_google = True
+        screen._steps = wz.steps_for(screen.state)
+        screen._index = screen._steps.index(step)
+        await screen._show()
+        await settle(pilot)
+        assert off_screen(app) == []

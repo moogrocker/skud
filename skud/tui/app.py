@@ -17,6 +17,7 @@ class SkudApp(App):
     TITLE = "skud"
     SUB_TITLE = "DJ playlist tracker"
     CSS_PATH = "styles.tcss"
+    ENABLE_COMMAND_PALETTE = False        # unused here, and it takes room in the footer of a narrow terminal
 
     BINDINGS = [
         Binding("q", "quit", "Quit"),

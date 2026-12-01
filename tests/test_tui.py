@@ -309,3 +309,35 @@ async def test_the_rekordbox_review_lists_a_video_once_even_in_two_playlists():
         await pilot.press("m")
         await settle(pilot)
         assert not isinstance(app.screen, screens.RkbReviewScreen)      # nothing left to review
+
+
+# ── "Download all" asks first ─────────────────────────────────────────────────
+
+async def test_download_all_asks_before_starting(monkeypatch, library):
+    started = []
+    monkeypatch.setattr(SkudApp, "action_download", lambda self, ids: started.append(list(ids)))
+    app = SkudApp()
+    async with app.run_test(size=(140, 40)) as pilot:
+        await settle(pilot)
+        await pilot.press("D")
+        await settle(pilot)
+        assert isinstance(app.screen, screens.ConfirmScreen)
+        assert "3 new tracks" in str(app.screen.query_one("#confirm-message").render())
+        assert started == []
+        await pilot.press("y")
+        await settle(pilot)
+    assert len(started) == 1 and len(started[0]) == 3          # Alpha: 4 tracks, 1 already in Rekordbox
+
+
+async def test_download_all_cancelled_downloads_nothing(monkeypatch, library):
+    started = []
+    monkeypatch.setattr(SkudApp, "action_download", lambda self, ids: started.append(list(ids)))
+    app = SkudApp()
+    async with app.run_test(size=(140, 40)) as pilot:
+        await settle(pilot)
+        await pilot.press("D")
+        await settle(pilot)
+        await pilot.press("n")
+        await settle(pilot)
+        assert not isinstance(app.screen, screens.ConfirmScreen)
+    assert started == []
