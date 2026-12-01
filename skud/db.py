@@ -566,29 +566,47 @@ def save_rkb_results(
 
 
 def get_pending_rkb_reviews() -> list:
+    """Reviews waiting for a human, one per video: the same video in two playlists is two
+    tracks but one question. The best score is shown (lowest track id on a tie)."""
     with conn_ctx() as conn:
         return conn.execute(
-            """SELECT r.track_id, r.rkb_artist, r.rkb_title, r.score,
-                      t.title, t.parsed_artist, t.parsed_title, t.channel, t.playlist_id
-               FROM rkb_review r
-               JOIN tracks t ON t.id = r.track_id
-               WHERE r.status = 'pending'
-               ORDER BY r.score DESC""",
+            """SELECT track_id, rkb_artist, rkb_title, score,
+                      title, parsed_artist, parsed_title, channel, playlist_id
+               FROM (
+                   SELECT r.track_id, r.rkb_artist, r.rkb_title, r.score,
+                          t.title, t.parsed_artist, t.parsed_title, t.channel, t.playlist_id,
+                          ROW_NUMBER() OVER (PARTITION BY t.video_id
+                                             ORDER BY r.score DESC, r.track_id) AS rank
+                   FROM rkb_review r
+                   JOIN tracks t ON t.id = r.track_id
+                   WHERE r.status = 'pending'
+               )
+               WHERE rank = 1
+               ORDER BY score DESC, track_id""",
         ).fetchall()
 
 
 def resolve_rkb_review(track_id: int, matched: bool) -> None:
+    """Record the user's answer. It applies to every copy of the same video whose review is
+    still pending; copies already decided, or never reviewed, are left as they are."""
     status = "matched" if matched else "rejected"
     with conn_ctx() as conn:
+        row = conn.execute("SELECT video_id FROM tracks WHERE id=?", (track_id,)).fetchone()
+        if row is None:
+            return
+        ids = {track_id} | {r["track_id"] for r in conn.execute(
+            """SELECT r.track_id FROM rkb_review r JOIN tracks t ON t.id = r.track_id
+               WHERE t.video_id = ? AND (r.status = 'pending' OR r.track_id = ?)""",
+            (row["video_id"], track_id),
+        )}
+        ids = sorted(ids)
+        marks = ",".join("?" * len(ids))
         conn.execute(
-            "UPDATE rkb_review SET status=?, reviewed_at=CURRENT_TIMESTAMP WHERE track_id=?",
-            (status, track_id),
+            f"UPDATE rkb_review SET status=?, reviewed_at=CURRENT_TIMESTAMP WHERE track_id IN ({marks})",
+            (status, *ids),
         )
         if matched:
-            conn.execute(
-                "UPDATE tracks SET state='IN_REKORDBOX' WHERE id=?",
-                (track_id,),
-            )
+            conn.execute(f"UPDATE tracks SET state='IN_REKORDBOX' WHERE id IN ({marks})", ids)
 
 
 def revert_rkb_match(track_id: int) -> None:

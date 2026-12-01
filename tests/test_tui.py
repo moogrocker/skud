@@ -291,3 +291,21 @@ async def test_help_describes_the_current_app(library):
         text = screen_text(app)
         assert "IN RKB" in text and "Add a public playlist" in text
         assert "Explorer" not in text and "FAILED" not in text
+
+
+async def test_the_rekordbox_review_lists_a_video_once_even_in_two_playlists():
+    db.upsert_playlist("PLa", "Alpha")
+    db.upsert_playlist("PLb", "Beta")
+    first = db.insert_track("PLa", "dupvideo001", "Same - Song", "Chan", 0)
+    second = db.insert_track("PLb", "dupvideo001", "Same - Song", "Chan", 0)
+    db.save_rkb_results([], [(first.id, "Same", "Song", 96.0), (second.id, "Same", "Song", 96.0)])
+    app = SkudApp()
+    async with app.run_test(size=(140, 40)) as pilot:
+        await settle(pilot)
+        await pilot.press("v")
+        await settle(pilot)
+        assert isinstance(app.screen, screens.RkbReviewScreen)
+        assert app.screen.query_one("#rkb-table", DataTable).row_count == 1
+        await pilot.press("m")
+        await settle(pilot)
+        assert not isinstance(app.screen, screens.RkbReviewScreen)      # nothing left to review

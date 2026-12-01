@@ -159,3 +159,74 @@ def test_audit_sorts_tracks_and_revert_routes_each_group(capsys):
 def test_audit_with_nothing_to_audit(capsys):
     cli._audit_rekordbox_matches(_library(), 75.0, revert=False)
     assert "Nothing to audit" in capsys.readouterr().out
+
+
+# ── the same video in two playlists is reviewed once ──────────────────────────
+
+def _twin(vid="dup"):
+    """The same video as a track of two playlists: two rows, one review each."""
+    db.upsert_playlist("PL2", "Other set")
+    a = db.insert_track("PL1", vid, f"Artist - {vid}", "Ch", 0)
+    b = db.insert_track("PL2", vid, f"Artist - {vid}", "Ch", 0)
+    return a, b
+
+
+def _review_status(track_id):
+    with db.conn_ctx() as conn:
+        return conn.execute("SELECT status FROM rkb_review WHERE track_id=?", (track_id,)).fetchone()["status"]
+
+
+def test_the_same_video_in_two_playlists_is_listed_once_with_its_best_score():
+    a, b = _twin()
+    db.save_rkb_results([], [(a.id, "A", "Title", 91.0), (b.id, "A", "Title", 96.0)])
+    pending = db.get_pending_rkb_reviews()
+    assert [(r["track_id"], r["score"]) for r in pending] == [(b.id, 96.0)]
+
+
+def test_a_tie_between_twins_is_broken_by_the_lowest_track_id():
+    a, b = _twin()
+    db.save_rkb_results([], [(a.id, "A", "Title", 95.0), (b.id, "A", "Title", 95.0)])
+    assert [r["track_id"] for r in db.get_pending_rkb_reviews()] == [min(a.id, b.id)]
+
+
+def test_confirming_one_twin_confirms_the_other():
+    a, b = _twin()
+    db.save_rkb_results([], [(a.id, "A", "Title", 96.0), (b.id, "A", "Title", 96.0)])
+    db.resolve_rkb_review(a.id, matched=True)
+    assert db.get_track_by_id(a.id).state == TrackState.IN_REKORDBOX
+    assert db.get_track_by_id(b.id).state == TrackState.IN_REKORDBOX
+    assert db.get_pending_rkb_reviews() == []
+
+
+def test_rejecting_one_twin_rejects_the_other():
+    a, b = _twin()
+    db.save_rkb_results([], [(a.id, "A", "Title", 96.0), (b.id, "A", "Title", 96.0)])
+    db.resolve_rkb_review(b.id, matched=False)
+    assert db.get_track_by_id(a.id).state == TrackState.NEW
+    assert _review_status(a.id) == _review_status(b.id) == "rejected"
+    assert db.get_pending_rkb_reviews() == []
+
+
+def test_a_twin_already_decided_is_not_overwritten():
+    a, b = _twin()
+    db.save_rkb_results([], [(a.id, "A", "Title", 96.0), (b.id, "A", "Title", 96.0)])
+    with db.conn_ctx() as conn:
+        conn.execute("UPDATE rkb_review SET status='rejected' WHERE track_id=?", (b.id,))
+    db.resolve_rkb_review(a.id, matched=True)
+    assert db.get_track_by_id(a.id).state == TrackState.IN_REKORDBOX
+    assert db.get_track_by_id(b.id).state == TrackState.NEW
+    assert _review_status(b.id) == "rejected"
+
+
+def test_a_twin_without_a_review_is_left_alone():
+    a, b = _twin()
+    db.save_rkb_results([], [(a.id, "A", "Title", 96.0)])
+    db.resolve_rkb_review(a.id, matched=True)
+    assert db.get_track_by_id(b.id).state == TrackState.NEW
+
+
+def test_different_videos_are_still_listed_separately():
+    a = db.insert_track("PL1", "one", "Artist - one", "Ch", 0)
+    b = db.insert_track("PL1", "two", "Artist - two", "Ch", 1)
+    db.save_rkb_results([], [(a.id, "A", "One", 96.0), (b.id, "A", "Two", 92.0)])
+    assert [r["track_id"] for r in db.get_pending_rkb_reviews()] == [a.id, b.id]
