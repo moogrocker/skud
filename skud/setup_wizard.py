@@ -19,22 +19,30 @@ skud reads your YouTube playlists with a Google Cloud project that belongs to YO
 It is free, needs no credit card, and nothing leaves your computer.
 (Screenshots and troubleshooting: docs/google-setup.md)
 
+Google's console may be in your language: the French names are given in (brackets).
+Before each step, check the project name in the top bar: it must be the one you created.
+
   1. Create a project
        {CONSOLE}/projectcreate
   2. Enable the "YouTube Data API v3"
        {CONSOLE}/apis/library/youtube.googleapis.com
-  3. Set up the consent screen: click "Get started", give any app name and your email,
-     choose audience "External"
+  3. Set up the consent screen. If you see a "Get started" button (Commencer), click it:
+     a short form opens, over several screens. Give any app name and your email, choose
+     audience "External" (Externe), add your email as contact, accept, then "Create".
        {CONSOLE}/auth/overview
-  4. Add the scope  .../auth/youtube.readonly  under "Data Access"
+  4. Add the scope  .../auth/youtube.readonly  under "Data Access" (Accès aux données):
+     "Add or remove scopes", tick it, "Update", then "Save".
        {CONSOLE}/auth/scopes
-  5. IMPORTANT: under "Audience", click "Publish app". If you skip this, Google
-     disconnects you every 7 days. The "unverified app" warning you will see later is
-     normal: it is your own project.
-       {CONSOLE}/auth/audience
-  6. Create the credentials: "Clients" > "Create client" > type "Desktop app", then
-     download the JSON file
+  5. Create the credentials: "Clients" > "Create client" > type "Desktop app"
+     (Application de bureau). Download the JSON file, keep it private.
+     If Google opens the "Create credentials" wizard instead: pick "User data"
+     (Données utilisateur), then "Desktop app" at the end.
        {CONSOLE}/auth/clients
+  6. IMPORTANT: publish the app. Under "Audience" (Public), click "Publish app"
+     (Publier l'application) and confirm. If you skip this, Google disconnects you every
+     7 days. The "Testing" notice and the "verification can take weeks" warning Google
+     shows are not a problem: verification is only for apps shared with many people.
+       {CONSOLE}/auth/audience
 """
 
 

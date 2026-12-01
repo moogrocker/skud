@@ -14,18 +14,29 @@ skud setup --google
 
 ## Steps
 
-1. **Create a project** — <https://console.cloud.google.com/projectcreate>
-2. **Enable the YouTube Data API v3** —
+The console may be in your language; the French names are given in (brackets). Before each
+step, check the project name in the top bar: it must be the one you created.
+
+1. **Create a project**: <https://console.cloud.google.com/projectcreate>
+2. **Enable the YouTube Data API v3**:
    <https://console.cloud.google.com/apis/library/youtube.googleapis.com>
-3. **Consent screen** — <https://console.cloud.google.com/auth/overview> → *Get started*.
-   Any app name, your own email, audience **External**.
-4. **Scope** — <https://console.cloud.google.com/auth/scopes> → add
-   `https://www.googleapis.com/auth/youtube.readonly`.
-5. **Publish the app** — <https://console.cloud.google.com/auth/audience> →
-   *Publish app*. **Do not skip this**: a project left in *Testing* makes Google expire
-   your login every 7 days.
-6. **Create the client** — <https://console.cloud.google.com/auth/clients> →
-   *Create client* → type **Desktop app** → download the JSON.
+3. **Consent screen**: <https://console.cloud.google.com/auth/overview>. If you see a
+   *Get started* button (Commencer), click it: a short form opens over several screens. Give
+   any app name and your email, choose audience **External** (Externe), add your email as
+   contact, accept, then *Create*.
+4. **Scope**: <https://console.cloud.google.com/auth/scopes> (*Data Access*, Accès aux
+   données) → *Add or remove scopes* → tick `https://www.googleapis.com/auth/youtube.readonly`
+   → *Update* → *Save*.
+5. **Create the client**: <https://console.cloud.google.com/auth/clients> → *Create client* →
+   type **Desktop app** (Application de bureau) → download the JSON, and keep it private.
+   If Google opens the *Create credentials* wizard instead (from *APIs & Services →
+   Credentials*): choose the YouTube Data API v3, then **User data** (Données utilisateur),
+   and **Desktop app** at the end.
+6. **Publish the app**: <https://console.cloud.google.com/auth/audience> (*Audience*, Public)
+   → *Publish app* (Publier l'application) → confirm. **Do not skip this**: a project left in
+   *Testing* makes Google expire your login every 7 days. The notice about verification
+   "which can take 4-6 weeks" does not concern you: verification is only for apps shared with
+   many users.
 7. Run `skud setup --google` and give it that JSON file, then `skud login`. Then a checklist
    lets you choose which of your playlists to track (`skud playlists` or `p` in the app later).
 
