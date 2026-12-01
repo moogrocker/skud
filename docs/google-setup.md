@@ -43,7 +43,8 @@ step, check the project name in the top bar: it must be the one you created.
      (Publier l'application) → confirm. The state becomes *In production*.
    - The banner asking you to have the app verified, and the notice about "4-6 weeks", do not
      concern you: verification is only for apps shared with many users.
-7. Run `skud setup --google` and give it that JSON file, then `skud login`. Then a checklist
+7. Run `skud setup --google` and give it that JSON file (drag the file into the terminal window,
+   or paste its path), then `skud login`. Then a checklist
    lets you choose which of your playlists to track (`skud playlists` or `p` in the app later).
 
 Google's console is redesigned from time to time; if a menu is named differently, the
@@ -51,9 +52,9 @@ older equivalent is *APIs & Services → OAuth consent screen* and *→ Credenti
 
 ## The "Google hasn't verified this app" warning
 
-Expected: you are the developer of your own project. Click **Advanced** →
-**Go to (your app name) (unsafe)** → *Continue*. Verification is only needed for apps
-shared with many users.
+Seen on every first login, and expected: you are the developer of your own project. Click
+**Advanced** → **Go to (your app name) (unsafe)** → *Continue*, then allow read access to your
+YouTube account. Verification is only needed for apps shared with many users.
 
 ## Commands
 

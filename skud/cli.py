@@ -60,7 +60,10 @@ def cmd_setup(args) -> None:
 def cmd_login(args) -> None:
     from . import auth
     from .dirs import token_file
+    from .setup_wizard import UNVERIFIED_NOTE
     print("Authorizing with Google...")
+    if not args.manual and not args.no_browser:
+        print(UNVERIFIED_NOTE)
     auth.login(manual=args.manual, open_browser=not args.no_browser)
     print(f"Connected. Token saved to {token_file()}.")
 

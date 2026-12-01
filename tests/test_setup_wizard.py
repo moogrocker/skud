@@ -144,3 +144,12 @@ def test_rekordbox_setup_says_so_when_no_library_is_found(tty, monkeypatch, caps
     script(monkeypatch, [])
     setup_wizard.run_rekordbox_setup()
     assert "No Rekordbox library found" in capsys.readouterr().out
+
+
+def test_clean_path_handles_what_a_drag_and_drop_produces(tmp_path):
+    from skud.setup_wizard import clean_path
+    folder = tmp_path / "My Downloads"
+    assert clean_path(f"'{folder}/client secret.json'") == f"{folder}/client secret.json"
+    assert clean_path(str(folder).replace(" ", "\\ ") + "/a.json") == f"{folder}/a.json"
+    assert clean_path("  ") == ""
+    assert clean_path("~/x.json").startswith("/") and "~" not in clean_path("~/x.json")

@@ -55,11 +55,27 @@ def _ask_yes_no(question: str, default: bool) -> bool:
     return default if not answer else answer.startswith("y")
 
 
+UNVERIFIED_NOTE = """
+Your browser will open. Google then shows "Google hasn't verified this app": this is
+expected, it is your own project. Click "Advanced", then "Go to ... (unsafe)", then
+"Continue", and allow read access to your YouTube account.
+"""
+
+
+def clean_path(raw: str) -> str:
+    """A path as typed, pasted or dragged into the terminal: quotes and backslash-escaped
+    spaces (what a drag and drop produces) removed, `~` expanded."""
+    text = raw.strip().strip("'\"").replace("\\ ", " ")
+    return str(Path(text).expanduser()) if text else ""
+
+
 def _collect_credentials() -> Path:
     while True:
-        raw = input(
-            "\nPath to the downloaded JSON file (or press Enter to type the ID and secret): "
-        ).strip().strip("'\"")
+        raw = clean_path(input(
+            "\nPath to the downloaded JSON file.\n"
+            "Drag the file into this window (or paste its path), then press Enter.\n"
+            "To type the ID and secret instead, just press Enter: "
+        ))
         try:
             if raw:
                 return auth.install_client_secrets_file(Path(raw))
@@ -79,6 +95,7 @@ def run_google_setup() -> None:
     path = _collect_credentials()
     print(f"\nSaved to {path} (readable by you only).")
     if _ask_yes_no("Connect your Google account now?", default=True):
+        print(UNVERIFIED_NOTE)
         auth.login()
         print("Connected. Try: skud whoami")
     else:
