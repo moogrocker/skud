@@ -31,6 +31,15 @@ def add_public_playlist(playlist_id: str) -> RemotePlaylist:
     return pl
 
 
+def add_and_sync_public(url_or_id: str) -> tuple[RemotePlaylist, SyncReport]:
+    """Track a public playlist given as a URL or an ID, then fetch its tracks (CLI and TUI)."""
+    from .sources.public import parse_playlist_id
+
+    playlist_id = parse_playlist_id(url_or_id)
+    playlist = add_public_playlist(playlist_id)
+    return playlist, sync_playlist(playlist_id)
+
+
 def sync_all_playlists(
     on_progress: Optional[Callable[[int, int, str], None]] = None,
     on_warning: Optional[Callable[[str], None]] = None,
@@ -63,8 +72,8 @@ def sync_all_playlists(
 
     if not plan and not errors:
         raise NothingToSync(
-            "Nothing to sync yet. Track a public playlist with `skud add <url>`, or "
-            "connect your Google account with `skud setup` to sync your own playlists."
+            "Nothing to sync yet. Add a public playlist (press `a` in the app, or "
+            "`skud add <url>`), or connect your Google account with `skud setup --google`."
         )
 
     reports: list[SyncReport] = []

@@ -46,6 +46,28 @@ class SkudApp(App):
                 severity="warning", timeout=15,
             )
 
+    # ── Add a public playlist ─────────────────────────────────────────────────
+
+    def add_playlist_by_url(self, url: str) -> None:
+        self.notify("Adding the playlist…", timeout=4)
+        self.run_worker(
+            lambda: self._add_playlist_worker(url),
+            name="add-playlist",
+            group="add-playlist",
+            thread=True,
+        )
+
+    def _add_playlist_worker(self, url: str) -> None:
+        from ..errors import UserFacingError
+        try:
+            playlist, report = sync.add_and_sync_public(url)
+        except Exception as e:
+            msg = str(e) if isinstance(e, UserFacingError) else f"Could not add the playlist: {e}"
+            self.call_from_thread(self.notify, msg, severity="error", timeout=12)
+            return
+        if self._main_screen is not None:
+            self.call_from_thread(self._main_screen.show_added_playlist, playlist["id"], report)
+
     # ── Sync worker ───────────────────────────────────────────────────────────
 
     def action_sync(self, playlist_id: Optional[str]) -> None:

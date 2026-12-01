@@ -41,7 +41,7 @@ Open a new terminal and run `skud`. Update later with `uv tool upgrade skud`.
 skud setup                      # music folder, Rekordbox, Google (all optional)
 skud add <playlist url>         # start tracking a public or unlisted playlist
 skud download-new               # fetch the new tracks
-skud                            # the full-screen app
+skud                            # the full-screen app (press a there to add a playlist)
 ```
 
 The first time you run `skud`, `skud add`, `skud sync` or `skud download-new` in a terminal,
@@ -127,9 +127,10 @@ Details, what changes in your library, and how to restore: [docs/rekordbox-write
 | `skud doctor` | Check the whole setup |
 | `skud self-update` | Upgrade yt-dlp (YouTube changes often) |
 
-In the full-screen app: `y` sync, `d` download selected, `D` download all new, `r` check
-against Rekordbox, `v` review matches, `f` filter, `/` search, `o` open the music folder,
-`?` help.
+In the full-screen app: `↑ ↓` move, `→` / `←` switch between tracks and playlists, `a` add a
+public playlist, `y` sync, `space` select, `d` download selected, `D` download all new, `r` check
+against Rekordbox, `v` review matches, `f` show only new tracks, `/` search, `o` open the music
+folder, `l` download log, `?` help.
 
 ## Configuration
 

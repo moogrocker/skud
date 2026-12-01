@@ -111,12 +111,9 @@ def cmd_self_update(_args) -> None:
 
 def cmd_add(args) -> None:
     """Track a public/unlisted playlist by URL or ID: no Google account needed."""
-    from .sources.public import parse_playlist_id
-
-    playlist_id = parse_playlist_id(args.url)
-    pl = sync.add_public_playlist(playlist_id)
+    pl, report = sync.add_and_sync_public(args.url)
     print(f"Tracking: {pl['title']} ({pl['item_count']} videos)")
-    print(f"  {sync.sync_playlist(playlist_id)}")
+    print(f"  {report}")
     print("\nNext: `skud download-new` to fetch the new tracks.")
 
 

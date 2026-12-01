@@ -20,4 +20,6 @@ First public version.
 - `skud setup` wizard, `skud doctor` diagnostics, `skud self-update`.
 - Bundled ffmpeg and deno, used when the system has none.
 - Settings in a `config.toml` in the user's config folder; data in the user's data folder.
-- Full-screen terminal app.
+- Full-screen terminal app: opens on the first playlist, `←`/`→` switch panes, selecting keeps the
+  cursor in place, `a` adds a public playlist by URL, and an empty library shows a welcome
+  with the first steps.

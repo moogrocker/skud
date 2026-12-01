@@ -46,6 +46,13 @@ Screen {
     height: 1fr;
 }
 
+/* Shown instead of the table when there is no playlist yet */
+#empty-hint {
+    height: 1fr;
+    padding: 1 2;
+    display: none;
+}
+
 /* ── Status bar ────────────────────────────────────────────────────────── */
 #status-bar {
     height: 1;
@@ -68,7 +75,7 @@ HelpScreen {
 }
 
 #help-dialog {
-    width: 60;
+    width: 76;
     height: auto;
     max-height: 80%;
     border: double $primary;
@@ -174,4 +181,38 @@ RkbReviewScreen {
     padding: 0 1;
     background: $primary-darken-3;
     color: $text;
+}
+
+/* ── Add-playlist screen ───────────────────────────────────────────────────── */
+AddPlaylistScreen {
+    align: center middle;
+}
+
+#add-dialog {
+    width: 80;
+    height: auto;
+    border: double $primary;
+    background: $surface;
+    padding: 1 2;
+}
+
+#add-title {
+    text-style: bold;
+    color: $accent;
+    margin-bottom: 1;
+}
+
+#add-help {
+    color: $text-muted;
+    margin-bottom: 1;
+}
+
+#add-error {
+    height: auto;
+    margin-top: 1;
+}
+
+#add-hint {
+    margin-top: 1;
+    color: $text-muted;
 }

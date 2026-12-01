@@ -56,22 +56,44 @@ def _fmt_duration(secs: int | None) -> str:
     return f"{m}:{s:02d}"
 
 
+EMPTY_HINT = (
+    "\n  [bold]Welcome to skud[/bold]\n\n"
+    "  No playlist yet. To start:\n\n"
+    "  [cyan]a[/]   Add a public playlist: paste its URL\n"
+    "       (public and unlisted playlists need no account)\n\n"
+    "  To sync your own playlists: quit, run [cyan]skud setup --google[/],\n"
+    "  then come back and press [cyan]y[/].\n"
+)
+
+
+class TrackTable(DataTable):
+    """The tracks. In row mode the left/right keys have nothing to move, so they are used to
+    switch panes: left goes back to the playlists (a plain DataTable would swallow it)."""
+
+    def action_cursor_left(self) -> None:
+        self.screen.action_focus_playlists()
+
+    def action_cursor_right(self) -> None:
+        pass
+
+
 # ── Main screen ────────────────────────────────────────────────────────────────
 
 class MainScreen(Screen):
     BINDINGS = [
-        Binding("y",     "sync_all",          "YT sync"),
-        Binding("r",     "rkb_sync",          "RKB sync"),
-        Binding("v",     "show_rkb_review",   "RKB review"),
-        Binding("d",     "download_selected", "Download selec."),
-        Binding("D",     "download_all_new",  "Download NEW"),
+        Binding("a",     "add_playlist",      "Add"),
+        Binding("y",     "sync_all",          "Sync"),
+        Binding("r",     "rkb_sync",          "Check RKB"),
+        Binding("v",     "show_rkb_review",   "Review RKB"),
+        Binding("d",     "download_selected", "Download"),
+        Binding("D",     "download_all_new",  "Download all"),
         Binding("left",  "focus_playlists",   "Playlists", show=False),
         Binding("right", "focus_tracks",      "Tracks",    show=False),
         Binding("space", "toggle_select",     "Select",    show=False),
-        Binding("f",     "cycle_filter",      "Filter NEW"),
+        Binding("f",     "cycle_filter",      "NEW only"),
         Binding("/",     "focus_search",      "Search"),
         Binding("escape","blur_search",       "Clear search", show=False),
-        Binding("o",     "open_folder",       "Open folder"),
+        Binding("o",     "open_folder",       "Folder"),
         Binding("l",     "show_logs",         "Logs"),
         Binding("?",     "show_help",         "Help"),
     ]
@@ -80,7 +102,9 @@ class MainScreen(Screen):
 
     def __init__(self):
         super().__init__()
-        self._current_playlist_id: str | None = None
+        self._current_playlist_id: str | None = None   # the playlist chosen in the list
+        self._loaded_playlist_id: str | None = None    # the playlist whose tracks are shown
+        self._rendered_ids: list[int] = []             # track ids of the rows on screen
         self._all_tracks: list[Track] = []
         self._selected_ids: set[int] = set()
         self._filter_state: TrackState | None = None
@@ -101,7 +125,8 @@ class MainScreen(Screen):
                 yield ListView(id="playlist-list")
             with Container(id="track-pane"):
                 yield Static("Tracks", id="track-pane-title")
-                yield DataTable(id="track-table", cursor_type="row", zebra_stripes=True)
+                yield TrackTable(id="track-table", cursor_type="row", zebra_stripes=True)
+                yield Static(EMPTY_HINT, id="empty-hint")
                 yield Input(placeholder="Search title…", id="filter-input")
         yield Static("", id="status-bar")
         yield Footer()
@@ -115,6 +140,8 @@ class MainScreen(Screen):
     # ── Playlist list ─────────────────────────────────────────────────────────
 
     def _refresh_playlists(self) -> None:
+        """Rebuild the list. The highlighted playlist is kept, or the first one is chosen,
+        so the screen never opens on an empty tracks pane."""
         lv = self.query_one("#playlist-list", ListView)
         lv.clear()
         playlists = db.get_all_playlists()
@@ -128,21 +155,59 @@ class MainScreen(Screen):
                 label.append(badge, style="cyan")
             lv.append(ListItem(Static(label), name=pl.id))
 
-    def on_list_view_selected(self, event: ListView.Selected) -> None:
-        playlist_id = event.item.name
-        if playlist_id:
-            self._current_playlist_id = playlist_id
+        self._show_welcome(not playlists)
+        if playlists:
+            ids = [pl.id for pl in playlists]
+            wanted = self._current_playlist_id if self._current_playlist_id in ids else ids[0]
+            self.call_after_refresh(self._highlight_playlist, wanted)
+        else:
+            self._current_playlist_id = self._loaded_playlist_id = None
+            self._all_tracks = []
+            self._render_tracks(keep_cursor=False)
+
+    def _show_welcome(self, empty: bool) -> None:
+        self.query_one("#empty-hint", Static).display = empty
+        self.query_one("#track-table", DataTable).display = not empty
+        if empty:
+            self.query_one("#track-pane-title", Static).update("Tracks")
+
+    def _highlight_playlist(self, playlist_id: str) -> None:
+        lv = self.query_one("#playlist-list", ListView)
+        for index, item in enumerate(lv.children):
+            if item.name == playlist_id:
+                lv.index = index
+                if self._loaded_playlist_id != playlist_id:
+                    self._open_playlist(playlist_id)
+                return
+
+    def _open_playlist(self, playlist_id: str) -> None:
+        if playlist_id != self._loaded_playlist_id:
             self._selected_ids.clear()
-            self._load_tracks(playlist_id)
+        self._current_playlist_id = playlist_id
+        self._load_tracks(playlist_id)
+
+    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        """Moving through the playlists shows each one's tracks straight away."""
+        item = event.item
+        if item is not None and item.name and item.name != self._loaded_playlist_id:
+            self._open_playlist(item.name)
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        """Enter on a playlist: go into its tracks."""
+        if event.item.name:
+            self._open_playlist(event.item.name)
+            self.action_focus_tracks()
 
     def _load_tracks(self, playlist_id: str) -> None:
+        same_playlist = playlist_id == self._loaded_playlist_id
+        self._loaded_playlist_id = playlist_id
         playlist = db.get_playlist(playlist_id)
         if playlist:
             self.query_one("#track-pane-title", Static).update(
                 f"Tracks: {playlist.title}"
             )
         self._all_tracks = db.get_tracks_for_playlist(playlist_id)
-        self._render_tracks()
+        self._render_tracks(keep_cursor=same_playlist)
 
     def _visible_tracks(self) -> list[Track]:
         tracks = [t for t in self._all_tracks if t.state != TrackState.ARCHIVED]
@@ -154,10 +219,16 @@ class MainScreen(Screen):
                       if q in t.title.lower() or q in (t.parsed_artist or "").lower()]
         return tracks
 
-    def _render_tracks(self) -> None:
+    def _render_tracks(self, keep_cursor: bool = True) -> None:
+        """Redraw the table. The cursor stays on the same track (selecting, filtering and
+        download progress all redraw it); a different playlist starts at the top."""
         table = self.query_one("#track-table", DataTable)
+        row = table.cursor_row
+        keep_id = self._rendered_ids[row] if keep_cursor and row is not None and row < len(self._rendered_ids) else None
+        keep_row = row if keep_cursor and row is not None else 0
         table.clear()
-        for t in self._visible_tracks():
+        visible = self._visible_tracks()
+        for t in visible:
             extra = self._download_progress.get(t.id, "")
             sel = "● " if t.id in self._selected_ids else "  "
             pos = Text(str((t.position or 0) + 1), style="dim")
@@ -173,6 +244,10 @@ class MainScreen(Screen):
             dur = Text(_fmt_duration(t.duration_s), style="dim")
             table.add_row(pos, _state_cell(t.state, extra, t.retry_count), title, artist, channel, dur,
                           key=str(t.id))
+        self._rendered_ids = [t.id for t in visible]
+        if visible:
+            target = self._rendered_ids.index(keep_id) if keep_id in self._rendered_ids else min(keep_row, len(visible) - 1)
+            table.move_cursor(row=target, animate=False)
 
     # ── Download progress updates ─────────────────────────────────────────────
 
@@ -229,17 +304,10 @@ class MainScreen(Screen):
     # ── Status bar ────────────────────────────────────────────────────────────
 
     def _update_status(self) -> None:
+        from .. import auth
         from ..config import get_config
         cfg = get_config()
-        used = db.get_quota_used()
-        remaining = cfg.daily_quota_units - used
-        root_ok = cfg.download_root.exists()
-        root_label = "root OK" if root_ok else "root MISSING"
-
-        active = len(self._download_progress)
-        filter_label = (
-            f"  filter: {self._filter_state.value}" if self._filter_state else ""
-        )
+        folder_ok = cfg.download_root.exists()
 
         spinner = self._SPINNER[self._spinner_frame]
         if self._sync_progress is not None:
@@ -250,20 +318,22 @@ class MainScreen(Screen):
                 sync_label = f"[bold]{spinner}[/bold] [dim]{title}[/dim]  "
         else:
             sync_label = ""
+        rkb_label = f"[bold]{spinner}[/bold] [dim]Rekordbox check…[/dim]  " if self._rkb_running else ""
 
-        if self._rkb_running:
-            rkb_label = f"[bold]{spinner}[/bold] [dim]Rekordbox sync…[/dim]  "
-        else:
-            rkb_label = ""
+        parts = []
+        active = len(self._download_progress)
+        if active:
+            parts.append(f"{active} downloading")
+        if auth.is_connected():   # the API quota only matters with a Google account
+            used = db.get_quota_used()
+            parts.append(f"YouTube quota {used}/{cfg.daily_quota_units}")
+        parts.append("music folder OK" if folder_ok else "music folder MISSING (run `skud doctor`)")
+        if self._filter_state:
+            parts.append(f"filter: {self._filter_state.value}")
 
         status = self.query_one("#status-bar", Static)
-        status.update(
-            f"{sync_label}{rkb_label}"
-            f"quota {used}/{cfg.daily_quota_units} ({remaining} left)  "
-            f"active: {active}  "
-            f"{root_label}{filter_label}"
-        )
-        if not root_ok:
+        status.update(f"{sync_label}{rkb_label}" + "  ·  ".join(parts))
+        if not folder_ok:
             status.add_class("root-missing")
         else:
             status.remove_class("root-missing")
@@ -325,6 +395,21 @@ class MainScreen(Screen):
                 else:
                     self._selected_ids.add(tid)
                 self._render_tracks()
+
+    def action_add_playlist(self) -> None:
+        self.app.push_screen(AddPlaylistScreen(), callback=self._add_playlist_chosen)
+
+    def _add_playlist_chosen(self, url: str | None) -> None:
+        if url:
+            self.app.add_playlist_by_url(url)
+
+    def show_added_playlist(self, playlist_id: str, report) -> None:
+        """A playlist was just added: show it, with its tracks."""
+        self._loaded_playlist_id = None    # force its tracks to load
+        self._current_playlist_id = playlist_id
+        self._refresh_playlists()
+        self._update_status()
+        self.app.notify(f"Added {report.playlist_title}: {report.added} track(s).", severity="information")
 
     def action_focus_playlists(self) -> None:
         self.query_one("#playlist-list", ListView).focus()
@@ -451,21 +536,68 @@ class HelpScreen(ModalScreen):
         with Container(id="help-dialog"):
             yield Label("skud — keyboard shortcuts", id="help-title")
             yield Static(
-                "  [cyan]y[/]       YT sync (sync all playlists)\n"
-                "  [cyan]r[/]       RKB sync (check NEW tracks vs Rekordbox library)\n"
-                "  [cyan]v[/]       Open Rekordbox review (uncertain matches)\n"
-                "  [cyan]d[/]       Download selected / cursor track\n"
-                "  [cyan]D[/]       Download ALL new tracks in playlist\n"
-                "  [cyan]space[/]   Toggle track selection\n"
-                "  [cyan]f[/]       Toggle NEW tracks filter\n"
-                "  [cyan]/[/]       Search by title/artist\n"
-                "  [cyan]o[/]       Open playlist folder in Explorer\n"
-                "  [cyan]l[/]       Show download logs\n"
+                "  [cyan]↑ ↓[/]     Move            [cyan]→[/]  Tracks     [cyan]←[/]  Playlists\n"
+                "  [cyan]a[/]       Add a public playlist (paste its URL)\n"
+                "  [cyan]y[/]       Sync all playlists\n"
+                "  [cyan]d[/]       Download the selected (or current) track(s)\n"
+                "  [cyan]D[/]       Download ALL new tracks of the playlist\n"
+                "  [cyan]space[/]   Select / unselect the current track\n"
+                "  [cyan]f[/]       Show only NEW tracks (toggle)\n"
+                "  [cyan]/[/]       Search by title or artist\n"
+                "  [cyan]r[/]       Check NEW tracks against your Rekordbox library\n"
+                "  [cyan]v[/]       Review uncertain Rekordbox matches\n"
+                "  [cyan]o[/]       Open the music folder\n"
+                "  [cyan]l[/]       Download log\n"
                 "  [cyan]?[/]       This help\n"
                 "  [cyan]q[/]       Quit\n\n"
-                "  States: [cyan]NEW[/]  [yellow]QUEUED[/]  [bold yellow]DL...[/]  "
-                "[green]DL[/]  [red]FAILED[/]  [dim]ARCHIVED[/]  [italic red]UNAVAIL[/]"
+                "  States:\n"
+                "  [cyan]NEW[/]  [yellow]QUEUED[/]  [bold yellow]DL...[/] downloading  [green]DL[/] downloaded\n"
+                "  [blue]IN RKB[/] already in Rekordbox  [dim]ARCHIVED[/] left the playlist\n"
+                "  [italic red]UNAVAIL[/] removed or private on YouTube"
             )
+
+
+# ── Add-playlist screen ───────────────────────────────────────────────────────
+
+class AddPlaylistScreen(ModalScreen[str | None]):
+    """Paste the URL of a public or unlisted playlist."""
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+    def compose(self) -> ComposeResult:
+        from textual.containers import Container
+        with Container(id="add-dialog"):
+            yield Label("Add a public playlist", id="add-title")
+            yield Static(
+                "Paste the playlist URL (or its ID). Public and unlisted playlists\n"
+                "need no account.",
+                id="add-help",
+            )
+            yield Input(placeholder="https://www.youtube.com/playlist?list=…", id="add-input")
+            yield Static("", id="add-error")
+            yield Static("  [cyan]Enter[/]  Add      [cyan]Esc[/]  Cancel", id="add-hint")
+
+    def on_mount(self) -> None:
+        self.query_one("#add-input", Input).focus()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        self.query_one("#add-error", Static).update("")
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        from rich.markup import escape
+
+        from ..errors import UserFacingError
+        from ..sources.public import parse_playlist_id
+        text = event.value.strip()
+        try:
+            parse_playlist_id(text)
+        except UserFacingError as e:
+            self.query_one("#add-error", Static).update(f"[red]{escape(str(e))}[/red]")
+            return
+        self.dismiss(text)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
 
 
 # ── Logs screen ────────────────────────────────────────────────────────────────
