@@ -2,6 +2,7 @@
 wizard is in tui/wizard.py; these are the parts `skud setup --google|--cookies|--rekordbox` run."""
 from __future__ import annotations
 
+import os
 from getpass import getpass
 from pathlib import Path
 
@@ -63,9 +64,12 @@ expected, it is your own project. Click "Advanced", then "Go to ... (unsafe)", t
 
 
 def clean_path(raw: str) -> str:
-    """A path as typed, pasted or dragged into the terminal: quotes and backslash-escaped
-    spaces (what a drag and drop produces) removed, `~` expanded."""
-    text = raw.strip().strip("'\"").replace("\\ ", " ")
+    """A path as typed, pasted or dragged into the terminal: quotes removed, `~` expanded, and
+    (macOS, Linux) the backslash-escaped spaces a drag and drop produces. On Windows a
+    backslash is a separator, so nothing is unescaped there."""
+    text = raw.strip().strip("'\"")
+    if os.name != "nt":
+        text = text.replace("\\ ", " ")
     return str(Path(text).expanduser()) if text else ""
 
 

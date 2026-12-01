@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from skud import doctor, settings, setup_wizard
@@ -147,9 +149,23 @@ def test_rekordbox_setup_says_so_when_no_library_is_found(tty, monkeypatch, caps
 
 
 def test_clean_path_handles_what_a_drag_and_drop_produces(tmp_path):
+    import os
+
     from skud.setup_wizard import clean_path
     folder = tmp_path / "My Downloads"
-    assert clean_path(f"'{folder}/client secret.json'") == f"{folder}/client secret.json"
-    assert clean_path(str(folder).replace(" ", "\\ ") + "/a.json") == f"{folder}/a.json"
+    expected = str(folder / "client secret.json")
+    assert clean_path(f"'{folder / 'client secret.json'}'") == expected          # quoted
+    assert clean_path(f'"{folder / "client secret.json"}"') == expected
+    if os.name != "nt":                                                          # "\ " is an escape only here
+        assert clean_path(str(folder / "a.json").replace(" ", "\\ ")) == str(folder / "a.json")
     assert clean_path("  ") == ""
-    assert clean_path("~/x.json").startswith("/") and "~" not in clean_path("~/x.json")
+    expanded = clean_path("~/x.json")
+    assert "~" not in expanded and Path(expanded).is_absolute()
+
+
+def test_clean_path_leaves_windows_separators_alone(monkeypatch):
+    from types import SimpleNamespace
+
+    from skud import setup_wizard
+    monkeypatch.setattr(setup_wizard, "os", SimpleNamespace(name="nt"))      # only this module sees "Windows"
+    assert setup_wizard.clean_path(r"D:\Music\ x\a.json").count("\\ ") == 1
