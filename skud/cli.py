@@ -511,7 +511,7 @@ def cmd_check_library(args) -> None:
         print(f"ERROR: {e}")
         sys.exit(1)
     except ImportError:
-        print("Rekordbox support is not installed. Install the extra: pip install 'skud[rekordbox]'")
+        print("Rekordbox support (pyrekordbox) could not be loaded. Reinstall Skud:\n  uv tool install --force git+https://github.com/moogrocker/skud")
         sys.exit(1)
 
     if library is None and cfg.rekordbox_db_path and not cfg.rekordbox_check:

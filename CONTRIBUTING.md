@@ -6,7 +6,7 @@ Thanks for helping. This is a small project: an issue or a short pull request is
 
 ```bash
 git clone https://github.com/moogrocker/skud && cd skud
-uv sync --extra rekordbox     # the extra is optional; tests do not need it
+uv sync                       # installs everything, Rekordbox support included
 uv run skud --help
 ```
 

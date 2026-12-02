@@ -32,10 +32,13 @@ dependencies = [
     "mutagen>=1.47",
     "rapidfuzz>=3.0",
     "platformdirs>=4.0",
+    "pyrekordbox>=0.4,<0.6",        # reads (and, when asked, writes) the Rekordbox library; 0.6 drops Rekordbox6Database
 ]
 
 [project.optional-dependencies]
-rekordbox = ["pyrekordbox>=0.4"]
+# Kept so that older commands such as `pip install "skud[rekordbox]"` still work:
+# pyrekordbox is now always installed.
+rekordbox = []
 
 [project.urls]
 Homepage = "https://github.com/moogrocker/skud"

@@ -27,7 +27,7 @@ What the screen tells you, so nothing fails by surprise:
 |---|---|
 | A name that is a folder, or a smart playlist | listed in the picker with a ⚠ and the reason; choosing it says why; a warning in the settings if it is a destination |
 | Several items with the same name in Rekordbox | the same: rename one of them in Rekordbox to use it |
-| The library cannot be read (unknown version, missing extra) | the reason, under the options |
+| The library cannot be read (unknown version, `pyrekordbox` not loading) | the reason, under the options |
 | Order | "New tracks go at the end of each playlist; nothing already there is moved or removed." |
 
 ## Sending from the app (key R)
@@ -95,7 +95,7 @@ and `~/Library/Application Support/Pioneer/`.
 
 ## What was verified, and what was not
 
-Verified (Rekordbox 6.8.2, macOS, pyrekordbox 0.4.4):
+Verified (Rekordbox 6.8.2, macOS, pyrekordbox 0.4.4; opening the result in Rekordbox itself was checked with that version):
 
 - Rekordbox opens a library written this way without any message, shows the track in the
   playlist with the title and artist Skud wrote, analyses it by itself and extracts its artwork.
@@ -106,6 +106,10 @@ Verified (Rekordbox 6.8.2, macOS, pyrekordbox 0.4.4):
   with the track. Deleting that playlist and track in Rekordbox left the library as it was (only
   Rekordbox's own bookkeeping differed). Rekordbox keeps a trace of every deleted playlist in
   `masterPlaylists6.xml`, so that file ends up with one more node: this is normal.
+
+Also checked, on a copy of the library, without opening the result in Rekordbox: pyrekordbox 0.5.0 (the
+version `uv tool install` picks) lists the playlists and writes the same playlists and tracks as 0.4.4.
+Skud allows pyrekordbox from 0.4 up to (not including) 0.6.
 
 Not verified:
 

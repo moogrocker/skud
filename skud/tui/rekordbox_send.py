@@ -62,7 +62,7 @@ class SendToRekordboxScreen(ModalScreen[bool]):
                         blocker = str(e)
         except UserFacingError as e:
             error = str(e)
-        except Exception as e:                     # unreadable library, extra not installed...
+        except Exception as e:                     # unreadable library, pyrekordbox not loading...
             error = f"Could not read your Rekordbox library: {e}"
         self.app.call_from_thread(self._planned, plan, blocker, error)
 

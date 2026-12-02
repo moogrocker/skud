@@ -55,9 +55,6 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 # 2. Install Skud
 uv tool install git+https://github.com/moogrocker/skud
-
-#    With the optional Rekordbox support:
-uv tool install "skud[rekordbox] @ git+https://github.com/moogrocker/skud"
 ```
 
 Open a new terminal and run `skud`. Update later with `uv tool upgrade skud`.
@@ -119,7 +116,7 @@ connect (and any time later with `p` in the app, or `skud playlists`), a checkli
 
 ## Rekordbox
 
-Optional (`skud[rekordbox]`). Point Skud at your library (`skud setup` finds it on most
+Optional (Skud works without a Rekordbox library). Point Skud at your library (`skud setup` finds it on most
 machines) and it will:
 
 - mark a track **already in Rekordbox** when its file is in your library (files downloaded by

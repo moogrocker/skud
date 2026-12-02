@@ -36,7 +36,6 @@ downloads to Rekordbox playlists). Python 3.12+, SQLite, Textual (the app), yt-d
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh          # uv (macOS/Linux); Windows: see the README
 uv tool install git+https://github.com/moogrocker/skud   # then open a new terminal
-uv tool install "skud[rekordbox] @ git+https://github.com/moogrocker/skud"   # with Rekordbox support
 ```
 
 ffmpeg and deno are shipped as Python wheels and used when the system has none. Update with
@@ -112,7 +111,7 @@ with links; `docs/google-setup.md` has the details. What actually trips people u
 
 ## Rekordbox
 
-- Reading is read-only (`rekordbox.py`, optional extra `pyrekordbox`). A track is marked
+- Reading is read-only (`rekordbox.py`, via `pyrekordbox` >=0.4,<0.6, always installed; `open_master_database` picks `MasterDatabase`, or `Rekordbox6Database` on 0.4). A track is marked
   `IN_REKORDBOX` automatically only on an **exact** match (the YouTube video ID is in the file
   name); fuzzy name matches go to a human review (`v` in the app).
 - Sending (`rekordbox_writer.py`): `to-rekordbox` or key `R` shows the plan; `--apply` or `W` writes.
@@ -141,7 +140,7 @@ with links; `docs/google-setup.md` has the details. What actually trips people u
 ## Commands for development
 
 ```bash
-uv sync --extra rekordbox        # install (the extra is optional)
+uv sync                          # install everything, Rekordbox support included
 uv run pytest -q                 # all tests (fakes for network, Google and Rekordbox)
 uv run ruff check skud tests scripts
 uv run textual run --dev skud/tui/app.py     # the app with hot reload
@@ -149,7 +148,7 @@ uv run python scripts/screenshots.py         # regenerate docs/images/*.svg (mad
 scripts/record_demo.sh                       # regenerate docs/images/demo.gif (needs vhs)
 ```
 
-After renaming the repository folder, `.venv` launchers break: `uv sync --extra rekordbox --reinstall`.
+After renaming the repository folder, `.venv` launchers break: `uv sync --reinstall`.
 
 ## Map of the code
 
@@ -171,7 +170,7 @@ skud/downloader.py     yt-dlp download of one track, staged in .incoming/ then m
 skud/binaries.py       system ffmpeg/deno first, bundled wheels as fallback
 skud/auth.py           Google OAuth, bring-your-own client; token + client_secrets.json
 skud/matcher.py        fuzzy, version-aware matching of YouTube tracks against Rekordbox
-skud/rekordbox.py      read-only access to the Rekordbox library (pyrekordbox, optional)
+skud/rekordbox.py      read-only access to the Rekordbox library (pyrekordbox)
 skud/rekordbox_writer.py   THE ONLY code that writes to Rekordbox (plan, backup, apply, verify, list playlists)
 skud/doctor.py         diagnostics (`skud doctor`)
 skud/setup_wizard.py   text setup steps (--google, --rekordbox, --cookies) and the first-run test

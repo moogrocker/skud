@@ -167,8 +167,8 @@ def check_rekordbox() -> Check:
             except ImportError:
                 return Check(
                     "Rekordbox", Status.FAIL,
-                    "library configured but Rekordbox support is not installed",
-                    "pip install 'skud[rekordbox]'   (uv: uv sync --extra rekordbox)",
+                    "library configured but Rekordbox support (pyrekordbox) could not be loaded",
+                    "uv tool install --force git+https://github.com/moogrocker/skud",
                 )
             if cfg.rekordbox_send and cfg.rekordbox_playlist:
                 from .rekordbox_writer import TESTED_REKORDBOX_VERSIONS, rekordbox_version

@@ -169,8 +169,8 @@ def _offer_rekordbox(*, announce_missing: bool = False) -> None:
     try:
         import pyrekordbox  # noqa: F401
     except ImportError:
-        print("  Rekordbox support is an optional extra: install it with\n"
-              "    uv tool install --force 'skud[rekordbox]'")
+        print("  Rekordbox support (pyrekordbox) could not be loaded. Reinstall Skud:\n"
+              "    uv tool install --force git+https://github.com/moogrocker/skud")
     _offer_rekordbox_playlist()
 
 

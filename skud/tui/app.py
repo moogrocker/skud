@@ -178,7 +178,7 @@ class SkudApp(App):
         except ImportError:
             self.call_from_thread(
                 self.notify,
-                "Rekordbox support is not installed: pip install 'skud[rekordbox]'",
+                "Rekordbox support (pyrekordbox) could not be loaded. Reinstall Skud: uv tool install --force git+https://github.com/moogrocker/skud",
                 severity="error",
             )
             _done()

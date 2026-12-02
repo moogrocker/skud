@@ -41,6 +41,8 @@ First public version.
   with the first steps.
 
 ### Changed
+- One install command: Rekordbox support (`pyrekordbox`, 0.4 to 0.5) is always installed, no
+  `skud[rekordbox]` extra to remember (the old command still works).
 - `rekordbox_send` is the on/off switch of sending to Rekordbox; a config with only
   `rekordbox_playlist` still means "on, to that playlist". New `rekordbox_mode` and
   `rekordbox_check` settings.

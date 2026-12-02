@@ -29,7 +29,7 @@ from typing import Callable, Iterator, Optional, Sequence, Union
 from . import db, dirs
 from .errors import UserFacingError
 from .models import Track
-from .rekordbox import RekordboxLibrary, _tracks_from
+from .rekordbox import RekordboxLibrary, _tracks_from, open_master_database
 
 # Rekordbox versions the write path was tested on (macOS, pyrekordbox 0.4.4).
 TESTED_REKORDBOX_VERSIONS = ("6.8.2",)
@@ -247,12 +247,11 @@ def backup_library(db_path: Path, keep: int = BACKUPS_KEPT) -> Path:
 
 def _open_database(path: Path):
     try:
-        from pyrekordbox import Rekordbox6Database
+        return open_master_database(path)
     except ImportError as e:
         raise UserFacingError(
-            "Rekordbox support is not installed: uv tool install --force 'skud[rekordbox]'"
+            "Rekordbox support (pyrekordbox) could not be loaded. Reinstall Skud: uv tool install --force git+https://github.com/moogrocker/skud"
         ) from e
-    return Rekordbox6Database(path=str(path))
 
 
 def _rekordbox_running() -> bool:

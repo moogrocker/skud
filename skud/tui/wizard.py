@@ -216,11 +216,11 @@ class WizardScreen(Screen[WizardResult]):
         ], "[cyan]Enter[/]  Continue to Google        [cyan]Esc[/]  Back (to uncheck it)"
 
     def _step_rekordbox(self):
-        has_extra = True
+        has_support = True
         try:
             import pyrekordbox  # noqa: F401
         except ImportError:
-            has_extra = False
+            has_support = False
         widgets = [
             Label("Rekordbox", classes="wizard-question"),
             Static(f"Library found: {escape(str(self.state.rekordbox_db))}", classes="wizard-note"),
@@ -235,9 +235,9 @@ class WizardScreen(Screen[WizardResult]):
                    classes="wizard-note"),
             Input(value=self.state.rekordbox_playlist, id="rkb-playlist"),
         ]
-        if not has_extra:
-            widgets.append(Static("[yellow]Rekordbox support is an optional extra:[/yellow] "
-                                  "uv tool install --force 'skud\\[rekordbox]'", classes="wizard-note"))
+        if not has_support:
+            widgets.append(Static("[yellow]Rekordbox support (pyrekordbox) could not be loaded.[/yellow] "
+                                  "Reinstall Skud: uv tool install --force git+https://github.com/moogrocker/skud", classes="wizard-note"))
         return widgets, "[cyan]Space[/]  Check        [cyan]Enter[/]  Continue        [cyan]Esc[/]  Back"
 
     def _step_check(self):

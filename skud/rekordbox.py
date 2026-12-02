@@ -45,10 +45,21 @@ def _tracks_from(rb) -> list[RbTrack]:
     return tracks
 
 
-def _load_from_db(db_path: Path) -> list[RbTrack]:
-    from pyrekordbox import Rekordbox6Database
+def open_master_database(path: Path):
+    """The Rekordbox `master.db`, through pyrekordbox.
 
-    return _tracks_from(Rekordbox6Database(path=str(db_path)))
+    pyrekordbox 0.5 renamed `Rekordbox6Database` to `MasterDatabase` and removes the old name in
+    0.6: use the new class when it exists, the old one on pyrekordbox 0.4.
+    """
+    try:
+        from pyrekordbox import MasterDatabase as Database
+    except ImportError:
+        from pyrekordbox import Rekordbox6Database as Database
+    return Database(path=str(path))
+
+
+def _load_from_db(db_path: Path) -> list[RbTrack]:
+    return _tracks_from(open_master_database(db_path))
 
 
 class RekordboxLibrary:

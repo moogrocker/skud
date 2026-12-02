@@ -184,7 +184,7 @@ class SettingsScreen(ModalScreen[bool]):
         try:
             infos = rw.list_playlists(path)
             error = ""
-        except Exception as e:                       # a library of an unknown version, no extra...
+        except Exception as e:                       # a library of an unknown version, pyrekordbox not loading...
             infos, error = None, str(e)
         self.app.call_from_thread(self._library_read, path, infos, error)
 
