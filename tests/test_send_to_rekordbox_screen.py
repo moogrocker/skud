@@ -107,7 +107,7 @@ async def test_w_writes_once_and_shows_the_backup(library, two_playlists, writes
         await settle(pilot)
         status = text(screen, "#send-status")
         assert "Added 2 track(s) to 2 playlist(s)" in status and "Created: Acid" in status
-        assert "/backups/20261202" in status and "To undo" in status
+        assert str(Path("/backups/20261202")) in status and "To undo" in status      # "\\backups\\..." on Windows
         await pilot.press("w")                                    # a second W does nothing
         await settle(pilot)
         assert len(writes) == 1
