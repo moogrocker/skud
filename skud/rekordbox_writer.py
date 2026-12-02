@@ -354,6 +354,54 @@ def playlist_problems(names: Sequence[str], infos: Sequence[PlaylistInfo]) -> di
     return problems
 
 
+def target_from_config(cfg) -> Union[str, Destinations]:
+    """Where `to-rekordbox` sends, from the settings. Raises UserFacingError when sending is off."""
+    if not cfg.rekordbox_send:
+        raise UserFacingError(
+            "Sending tracks to Rekordbox is off. Turn it on in the app (key s), with "
+            "`skud setup --rekordbox`, or by setting rekordbox_send = true in the config; "
+            "or give --playlist."
+        )
+    common = cfg.rekordbox_playlist or DEFAULT_COMMON_PLAYLIST
+    return common if cfg.rekordbox_mode == "common" else Destinations(cfg.rekordbox_mode, common)
+
+
+def is_rekordbox_running() -> bool:
+    return _rekordbox_running()
+
+
+def describe_plan(plan: "Plan", shown: int = 15) -> list[str]:
+    """The plan in words (for the command and the app): playlists, tracks, what is skipped."""
+    lines: list[str] = []
+    if len(plan.playlists) <= 1:
+        pl = plan.playlist
+        if pl.name:
+            where = f"exists, {pl.size} tracks" if pl.exists else "will be created"
+            lines.append(f"Rekordbox playlist {pl.name!r}: {where}")
+    else:
+        lines.append(f"Rekordbox playlists ({len(plan.playlists)}):")
+        for pl in plan.playlists:
+            count = sum(1 for c in plan.to_add if pl.name in plan.destinations_of(c))
+            where = f"exists, {pl.size} tracks" if pl.exists else "will be created"
+            lines.append(f"    {pl.name!r}: {where}, +{count}")
+    lines.append(f"To add: {len(plan.to_add)} track(s)")
+    for c in plan.to_add[:shown]:
+        into = f"  -> {', '.join(plan.destinations_of(c))}" if len(plan.playlists) > 1 else ""
+        lines.append(f"    {(c.artist + ' – ') if c.artist else ''}{c.title}{into}"[:110])
+    if len(plan.to_add) > shown:
+        lines.append(f"    ... and {len(plan.to_add) - shown} more")
+    skipped = []
+    if plan.already_there:
+        skipped.append(f"{len(plan.already_there)} already in Rekordbox")
+    if plan.file_missing:
+        skipped.append(f"{len(plan.file_missing)} file not found")
+    if skipped:
+        lines.append("Skipped: " + ", ".join(skipped))
+    if plan.to_add:
+        lines.append("New tracks go at the end of each playlist; nothing already there is moved or removed.")
+    return lines
+
+
 def _playlist_state(rb, name: str) -> PlaylistState:
     existing = _find_playlist(rb, name)
     return PlaylistState(name, existing is not None, len(list(existing.Songs)) if existing else 0)

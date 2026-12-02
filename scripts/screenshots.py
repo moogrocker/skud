@@ -16,7 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import demo_data  # noqa: E402,F401  (isolates the environment before skud is imported)
 from demo_data import ROOT, build_library, db  # noqa: E402
 
-from skud import playlists  # noqa: E402
+from skud import playlists, settings  # noqa: E402
+from skud import rekordbox_writer as rw  # noqa: E402
 from skud.tui import wizard as wz  # noqa: E402
 from skud.tui.app import SkudApp  # noqa: E402
 
@@ -68,6 +69,28 @@ async def app_shots() -> None:
         await pilot.press("v")
         await settle(pilot)
         save(app, "review")
+        await pilot.press("escape")
+        await settle(pilot)
+
+        # the settings screen and the Rekordbox send plan, with an invented Rekordbox library
+        library = ROOT / "master.db"
+        library.write_text("")
+        settings.update_user_config({"rekordbox_db_path": library, "rekordbox_send": True,
+                                     "rekordbox_mode": "per_playlist", "rekordbox_playlist": "yt-downloads"})
+        rw.list_playlists = lambda path: [
+            rw.PlaylistInfo("Sets", "Sets", "folder"),
+            rw.PlaylistInfo("Deep House Sundays", "Sets / Deep House Sundays", "playlist", size=12),
+            rw.PlaylistInfo("yt-downloads", "yt-downloads", "playlist", size=40),
+        ]
+        await pilot.press("s")
+        await app.workers.wait_for_complete()
+        await settle(pilot)
+        shown = app.screen.query_one("#set-library")        # show a typical path, not the temporary one
+        app.screen._library_path = lambda: library
+        shown.value = "~/Library/Pioneer/rekordbox/master.db"
+        await app.workers.wait_for_complete()
+        await settle(pilot)
+        save(app, "settings")
         await pilot.press("escape")
         await settle(pilot)
 

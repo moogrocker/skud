@@ -30,6 +30,13 @@ What the screen tells you, so nothing fails by surprise:
 | The library cannot be read (unknown version, missing extra) | the reason, under the options |
 | Order | "New tracks go at the end of each playlist; nothing already there is moved or removed." |
 
+## Sending from the app (key R)
+
+`R` reads your library (from a copy), shows the plan (which playlists, which tracks, what is
+skipped) and stops there. Nothing is written until you press `W`. It says why writing is not
+possible instead of failing: Rekordbox is open, or its version was not tested. After writing it
+shows the backup folder and how to undo. The same plan is what `skud to-rekordbox` prints.
+
 A track that is in two YouTube playlists is one file: it is added to the library once and linked
 to each destination playlist.
 

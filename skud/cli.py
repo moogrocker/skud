@@ -124,51 +124,16 @@ def cmd_add(args) -> None:
 
 
 def _print_rekordbox_plan(plan, shown: int = 15) -> None:
-    if len(plan.playlists) <= 1:
-        pl = plan.playlist
-        if pl.name:
-            where = f"exists, {pl.size} tracks" if pl.exists else "will be created"
-            print(f"\nRekordbox playlist {pl.name!r}: {where}")
-    else:
-        print(f"\nRekordbox playlists ({len(plan.playlists)}):")
-        for pl in plan.playlists:
-            count = sum(1 for c in plan.to_add if pl.name in plan.destinations_of(c))
-            where = f"exists, {pl.size} tracks" if pl.exists else "will be created"
-            print(f"    {pl.name!r}: {where}, +{count}")
-    print(f"To add: {len(plan.to_add)} track(s)")
-    for c in plan.to_add[:shown]:
-        into = f"  -> {', '.join(plan.destinations_of(c))}" if len(plan.playlists) > 1 else ""
-        print(f"    {(c.artist + ' – ') if c.artist else ''}{c.title}{into}"[:110])
-    if len(plan.to_add) > shown:
-        print(f"    ... and {len(plan.to_add) - shown} more")
-    skipped = []
-    if plan.already_there:
-        skipped.append(f"{len(plan.already_there)} already in Rekordbox")
-    if plan.file_missing:
-        skipped.append(f"{len(plan.file_missing)} file not found")
-    if skipped:
-        print("Skipped: " + ", ".join(skipped))
-    if plan.to_add:
-        print("New tracks go at the end of each playlist; nothing already there is moved or removed.")
+    from . import rekordbox_writer as rw
+    print()
+    for line in rw.describe_plan(plan, shown):
+        print(line)
 
 
 def _rekordbox_target(args, cfg):
     """What `to-rekordbox` sends to: --playlist (one playlist), else what the settings say."""
     from . import rekordbox_writer as rw
-    from .errors import UserFacingError
-
-    if args.playlist:
-        return args.playlist
-    if not cfg.rekordbox_send:
-        raise UserFacingError(
-            "Sending tracks to Rekordbox is off. Turn it on in the app (key s), with "
-            "`skud setup --rekordbox`, or by setting rekordbox_send = true in the config; "
-            "or give --playlist."
-        )
-    common = cfg.rekordbox_playlist or rw.DEFAULT_COMMON_PLAYLIST
-    if cfg.rekordbox_mode == "common":
-        return common
-    return rw.Destinations(cfg.rekordbox_mode, common)
+    return args.playlist or rw.target_from_config(cfg)
 
 
 def cmd_to_rekordbox(args) -> None:

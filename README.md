@@ -34,6 +34,11 @@ the new tracks as 320 kbps MP3, and skips what you already own in Rekordbox.
 | <img src="docs/images/review.svg" alt="Reviewing uncertain Rekordbox matches"> | <img src="docs/images/help.svg" alt="The key bindings"> |
 | Reviewing uncertain Rekordbox matches. | All the keys (`?` in the app). |
 
+<p align="center">
+  <img src="docs/images/settings.svg" alt="The settings: skip owned tracks, send downloads to Rekordbox playlists" width="700"><br>
+  <em>Settings (<code>s</code>): turn the Rekordbox options on or off and choose where tracks go.</em>
+</p>
+
 *(Invented playlists and tracks. `uv run python scripts/screenshots.py` regenerates the images,
 `scripts/record_demo.sh` the animation: it needs [vhs](https://github.com/charmbracelet/vhs).)*
 
@@ -172,9 +177,10 @@ Details, what changes in your library, and how to restore: [docs/rekordbox-write
 
 In the full-screen app: `↑ ↓` move, `→` / `←` switch between tracks and playlists, `a` add a
 public playlist, `p` choose which playlists to track, `x` stop tracking the current one, `y` sync,
-`space` select, `d` download selected, `D` download all new, `r` check
-against Rekordbox, `v` review matches, `f` show only new tracks, `/` search, `o` open the music
-folder, `l` download log, `?` help.
+`space` select, `d` download selected, `D` download all new (it asks first), `r` check against
+Rekordbox, `v` review matches, `R` send the downloads to Rekordbox playlists (it shows the plan and
+waits for `W`), `s` settings (Rekordbox options), `f` show only new tracks, `/` search, `o` open the
+music folder, `l` download log, `?` help.
 
 ## Configuration
 

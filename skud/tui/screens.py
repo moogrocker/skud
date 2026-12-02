@@ -90,6 +90,7 @@ class MainScreen(Screen):
         Binding("x",     "untrack_playlist",  "Untrack"),
         Binding("r",     "rkb_sync",          "Check"),
         Binding("v",     "show_rkb_review",   "Review"),
+        Binding("R",     "send_to_rekordbox", "Send"),
         Binding("s",     "show_settings",     "Settings"),
         Binding("left",  "focus_playlists",   "Playlists", show=False),
         Binding("right", "focus_tracks",      "Tracks",    show=False),
@@ -543,6 +544,19 @@ class MainScreen(Screen):
     def action_show_logs(self) -> None:
         self.app.push_screen(LogsScreen())
 
+    def action_send_to_rekordbox(self) -> None:
+        from ..config import get_config
+        cfg = get_config()
+        if not cfg.rekordbox_send:
+            self.app.notify("Sending to Rekordbox is off. Turn it on in Settings (key s).",
+                            severity="warning")
+            return
+        from .rekordbox_send import SendToRekordboxScreen
+        self.app.push_screen(SendToRekordboxScreen(), callback=lambda done: self._refresh_after_send(done))
+
+    def _refresh_after_send(self, done) -> None:
+        self._update_status()
+
     def action_show_settings(self) -> None:
         from .settings import SettingsScreen
         self.app.push_screen(SettingsScreen(), callback=self._settings_closed)
@@ -605,6 +619,7 @@ class HelpScreen(ModalScreen):
                 "  [cyan]f[/]       Show only NEW tracks (toggle)\n"
                 "  [cyan]/[/]       Search by title or artist\n"
                 "  [cyan]r[/]       Check NEW tracks against your Rekordbox library\n"
+                "  [cyan]R[/]       Send downloaded tracks to Rekordbox playlists (shows the plan first)\n"
                 "  [cyan]v[/]       Review uncertain Rekordbox matches\n"
                 "  [cyan]s[/]       Settings (Rekordbox: skip owned tracks, send to playlists)\n"
                 "  [cyan]o[/]       Open the music folder\n"

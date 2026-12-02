@@ -334,6 +334,40 @@ SettingsScreen, RekordboxPlaylistPicker {
     color: $text-muted;
 }
 
+/* ── Send to Rekordbox ─────────────────────────────────────────────────────── */
+SendToRekordboxScreen {
+    align: center middle;
+}
+
+#send-dialog {
+    width: 90%;
+    max-width: 120;
+    height: 80%;
+    border: double $warning;
+    background: $surface;
+    padding: 0 2;
+}
+
+#send-title {
+    text-style: bold;
+    color: $warning;
+    margin-bottom: 1;
+}
+
+#send-scroll {
+    height: 1fr;
+}
+
+#send-status {
+    height: auto;
+    margin-top: 1;
+}
+
+#send-hint {
+    margin-top: 1;
+    color: $text-muted;
+}
+
 /* ── Playlist chooser ──────────────────────────────────────────────────────── */
 PlaylistChooserScreen {
     align: center middle;
