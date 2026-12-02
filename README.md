@@ -182,6 +182,12 @@ Rekordbox, `v` review matches, `R` send the downloads to Rekordbox playlists (it
 waits for `W`), `s` settings (Rekordbox options), `f` show only new tracks, `/` search, `o` open the
 music folder, `l` download log, `?` help.
 
+## Using a coding agent
+
+If you set Skud up or change it with a coding agent (Claude Code, Codex, Cursor...), point it at
+[AGENTS.md](AGENTS.md): commands, settings, how Skud is built, and what an agent must never do
+(for example, write to your Rekordbox library without a backup and a plan you have seen).
+
 ## Configuration
 
 `skud setup` writes a `config.toml` (`skud doctor` shows where). Every key can also be set as an

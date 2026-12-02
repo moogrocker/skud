@@ -17,6 +17,9 @@ uv run ruff check skud tests
 uv run textual run --dev skud/tui/app.py    # the app with hot reload and devtools
 ```
 
+Using a coding agent (Claude Code, Codex, Cursor...)? [AGENTS.md](AGENTS.md) describes the app, its
+settings and its safety rules for it, and a test keeps it in line with the code.
+
 ## How the code is organised
 
 | Where | What |
