@@ -14,8 +14,8 @@ First public version.
   `whoami`).
 - Optional Rekordbox integration: exact match by file, reviewed matches by name, version-aware
   matching, `check-library --audit`. Read-only.
-- `skud to-rekordbox` (off by default): adds new downloads, with their tags, to a Rekordbox
-  playlist created if missing. Dry run unless `--apply`, backup first, refuses while Rekordbox is
+- `skud to-rekordbox` (off by default): adds new downloads, with their tags, to Rekordbox
+  playlists created if missing. Dry run unless `--apply`, backup first, refuses while Rekordbox is
   open, tested with Rekordbox 6.8.2 only.
 - `skud setup` wizard, `skud doctor` diagnostics, `skud self-update`.
 - Bundled ffmpeg and deno, used when the system has none.
@@ -23,6 +23,31 @@ First public version.
 - A visual first-run setup (logo, checkboxes, a final health check), and a checklist to choose
   which playlists to track (`p` in the app, `skud playlists`). Playlists of a Google account are
   never tracked until chosen; new ones are reported. `skud ban` accepts a title.
+- Sending to Rekordbox, from the app and the command: a Rekordbox playlist per YouTube playlist, one
+  common playlist, or both; a playlist that already exists is completed at the end. Key `R` shows the
+  plan and writes only on `W`. A video that is in two playlists is added to the library once.
+- A settings screen (key `s`): "skip what I already own" and "send to Rekordbox" are separate
+  switches, with the destination mode and a picker of the playlists that exist in the Rekordbox
+  library. Folders, smart playlists and ambiguous names are listed with the reason they cannot be
+  used. Turning sending off keeps the playlist name.
+- `skud check-library --rescore [--apply]` re-scores the Rekordbox matches still waiting for review.
+- The Rekordbox review lists a video once even when it is in several playlists.
+- `D` (download all) asks for confirmation. The app fits an 80x24 terminal.
+- `AGENTS.md`: what a coding agent needs to help set Skud up or change it, kept in line with the
+  code by a test. `PRIVACY.md`.
+- README screenshots and an animation, generated from made-up data (`scripts/`).
 - Full-screen terminal app: opens on the first playlist, `←`/`→` switch panes, selecting keeps the
   cursor in place, `a` adds a public playlist by URL, and an empty library shows a welcome
   with the first steps.
+
+### Changed
+- `rekordbox_send` is the on/off switch of sending to Rekordbox; a config with only
+  `rekordbox_playlist` still means "on, to that playlist". New `rekordbox_mode` and
+  `rekordbox_check` settings.
+- The Google setup guide covers what a first run really involves: the project selected in the
+  console, the consent form, the home page and privacy policy links needed before publishing, the
+  "unverified app" warning at login, and dragging the JSON file into the terminal.
+- `list-banned` and `--help` speak of ignored playlists.
+
+### Fixed
+- Setup texts wrapped badly at 80 columns, and a choice was cut off.

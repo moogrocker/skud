@@ -34,7 +34,7 @@ _STATE_STYLE: dict[TrackState, tuple[str, str]] = {
     TrackState.QUEUED:      ("QUEUED",     "yellow"),
     TrackState.DOWNLOADING: ("DL...",      "bold yellow"),
     TrackState.DOWNLOADED:  ("DL",         "green"),
-    TrackState.IN_REKORDBOX: ("IN RKB",    "blue"),
+    TrackState.IN_REKORDBOX: ("IN RKB",    "#6fa8ff"),     # a plain "blue" is unreadable on dark themes
     TrackState.ARCHIVED:    ("ARCHIVED",   "dim"),
     TrackState.UNAVAILABLE: ("UNAVAIL",    "italic red"),
 }
@@ -628,7 +628,7 @@ class HelpScreen(ModalScreen):
                 "  [cyan]q[/]       Quit\n\n"
                 "  States:\n"
                 "  [cyan]NEW[/]  [yellow]QUEUED[/]  [bold yellow]DL...[/] downloading  [green]DL[/] downloaded\n"
-                "  [blue]IN RKB[/] already in Rekordbox  [dim]ARCHIVED[/] left the playlist\n"
+                "  [#6fa8ff]IN RKB[/] already in Rekordbox  [dim]ARCHIVED[/] left the playlist\n"
                 "  [italic red]UNAVAIL[/] removed or private on YouTube"
             )
 

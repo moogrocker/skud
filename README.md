@@ -134,11 +134,18 @@ skud check-library            # report probable duplicates among the new tracks
 skud check-library --audit    # re-check tracks already marked as owned
 ```
 
-### Add new tracks to a Rekordbox playlist (optional, off by default)
+### Send new tracks to Rekordbox playlists (optional, off by default)
 
-If you drop your new downloads into one Rekordbox playlist and sort them from there, Skud can
-do that first step for you. It is **off** until you choose a playlist in `skud setup --rekordbox`
-(the suggested name is `skud`; it is created in Rekordbox if it does not exist yet).
+If you drop your new downloads into Rekordbox playlists and sort them from there, Skud can do that
+first step for you. It is **off** until you turn it on: press `s` in the app (or run
+`skud setup --rekordbox`) and tick *Send downloads to Rekordbox playlists*. You choose where
+tracks go:
+
+- **a Rekordbox playlist per YouTube playlist**, with the same name (created if it does not exist);
+- **one common playlist only**: type a name, or *Choose…* one that already exists in your library;
+- **both**.
+
+Press `R` in the app: it shows what would be added and waits for `W`. Or from the terminal:
 
 ```bash
 skud to-rekordbox            # show what would be added (writes nothing)
@@ -147,10 +154,13 @@ skud to-rekordbox --apply    # add it: close Rekordbox first
 
 - New tracks arrive with their artist, title, duration and bitrate. Rekordbox then offers to
   analyse them the next time it opens: click OK.
+- New tracks go at the end of each playlist. Folders, smart playlists and names shared by several
+  items cannot be destinations: the settings tell you which, and why.
 - Before writing, Skud copies `master.db` and `masterPlaylists6.xml` into its data folder (the
   last 5 copies are kept) and tells you where. It refuses to run while Rekordbox is open.
-- It only adds: the playlist if missing, the tracks, and their artists. It never deletes or
-  reorders anything, and never adds a track twice, even one you later deleted on purpose.
+- It only adds: the playlists if missing, the tracks, and their artists. It never deletes or
+  reorders anything, and never adds a track twice, even one you later deleted on purpose. A video
+  that is in two YouTube playlists is added once and linked to both.
 - **Tested with Rekordbox 6.8.2 on macOS only.** On another version it refuses unless you pass
   `--allow-untested-version`. Make your own backup of your library first in that case.
 
@@ -200,7 +210,7 @@ environment variable in capitals (`DOWNLOAD_ROOT`, ...), which wins over the fil
 | `cookies_file` | none | A Netscape `cookies.txt`, instead of a browser |
 | `rekordbox_db_path` | none | Your Rekordbox `master.db` |
 | `rekordbox_match_threshold` | `80` | Minimum score (0-100) to suggest a match |
-| `rekordbox_send` | `false` | Send new downloads to Rekordbox (`skud to-rekordbox`). Turning it off keeps the playlist name below |
+| `rekordbox_send` | `false` | Send new downloads to Rekordbox (`skud to-rekordbox`, key `R`). Turning it off keeps the playlist name below |
 | `rekordbox_playlist` | none | The common Rekordbox playlist. If set while `rekordbox_send` is not, sending is on, to this one playlist (how it always worked) |
 | `rekordbox_mode` | `per_playlist` | Where tracks go: `per_playlist` (a Rekordbox playlist named like each YouTube playlist), `common` (one playlist) or `both` |
 | `rekordbox_check` | `true` | Compare new tracks with your Rekordbox library and skip what you own |
@@ -222,7 +232,8 @@ environment variable in capitals (`DOWNLOAD_ROOT`, ...), which wins over the fil
 ## Privacy
 
 Skud keeps its database, settings and Google token on your computer (the token file is readable
-by you only). It talks to YouTube and Google, and to nobody else.
+by you only). It talks to YouTube and Google, and to nobody else (`skud self-update` also reaches
+the package servers). No analytics, no account with us. The details: [PRIVACY.md](PRIVACY.md).
 
 ## Legal
 
