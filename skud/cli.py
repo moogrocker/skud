@@ -549,6 +549,12 @@ def cmd_check_library(args) -> None:
         print("Rekordbox support is not installed. Install the extra: pip install 'skud[rekordbox]'")
         sys.exit(1)
 
+    if library is None and cfg.rekordbox_db_path and not cfg.rekordbox_check:
+        print(
+            "Comparing with Rekordbox is switched off.\n"
+            "Turn it on in the app (key s), or set rekordbox_check = true in config.toml."
+        )
+        sys.exit(1)
     if library is None:
         print(
             "No Rekordbox library configured.\n"

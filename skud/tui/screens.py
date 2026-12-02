@@ -90,6 +90,7 @@ class MainScreen(Screen):
         Binding("x",     "untrack_playlist",  "Untrack"),
         Binding("r",     "rkb_sync",          "Check"),
         Binding("v",     "show_rkb_review",   "Review"),
+        Binding("s",     "show_settings",     "Settings"),
         Binding("left",  "focus_playlists",   "Playlists", show=False),
         Binding("right", "focus_tracks",      "Tracks",    show=False),
         Binding("space", "toggle_select",     "Select",    show=False),
@@ -542,6 +543,14 @@ class MainScreen(Screen):
     def action_show_logs(self) -> None:
         self.app.push_screen(LogsScreen())
 
+    def action_show_settings(self) -> None:
+        from .settings import SettingsScreen
+        self.app.push_screen(SettingsScreen(), callback=self._settings_closed)
+
+    def _settings_closed(self, saved: bool | None) -> None:
+        if saved:
+            self.app.notify("Settings saved.", severity="information")
+
     def action_show_help(self) -> None:
         self.app.push_screen(HelpScreen())
 
@@ -597,6 +606,7 @@ class HelpScreen(ModalScreen):
                 "  [cyan]/[/]       Search by title or artist\n"
                 "  [cyan]r[/]       Check NEW tracks against your Rekordbox library\n"
                 "  [cyan]v[/]       Review uncertain Rekordbox matches\n"
+                "  [cyan]s[/]       Settings (Rekordbox: skip owned tracks, send to playlists)\n"
                 "  [cyan]o[/]       Open the music folder\n"
                 "  [cyan]l[/]       Download log\n"
                 "  [cyan]?[/]       This help\n"

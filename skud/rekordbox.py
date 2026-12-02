@@ -76,11 +76,11 @@ class RekordboxLibrary:
 
     @classmethod
     def load(cls) -> Optional["RekordboxLibrary"]:
-        """Return a library loaded from config, or None if not configured."""
+        """Return a library loaded from config, or None if not configured or switched off."""
         from .config import get_config
         cfg = get_config()
 
-        if cfg.rekordbox_db_path:
+        if cfg.rekordbox_db_path and cfg.rekordbox_check:
             p = cfg.rekordbox_db_path
             if not p.exists():
                 raise FileNotFoundError(f"REKORDBOX_DB_PATH not found: {p}")

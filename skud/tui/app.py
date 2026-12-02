@@ -185,11 +185,11 @@ class SkudApp(App):
             return
 
         if library is None:
-            self.call_from_thread(
-                self.notify,
-                "REKORDBOX_DB_PATH not set in .env — cannot run Rekordbox sync.",
-                severity="warning",
-            )
+            if cfg.rekordbox_db_path and not cfg.rekordbox_check:
+                message = "Comparing with Rekordbox is switched off. Turn it on in Settings (key s)."
+            else:
+                message = "No Rekordbox library set. Choose it in Settings (key s) or run `skud setup --rekordbox`."
+            self.call_from_thread(self.notify, message, severity="warning")
             _done()
             return
 

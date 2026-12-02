@@ -59,6 +59,32 @@ class Candidate:
 
 
 @dataclass(frozen=True)
+class PlaylistInfo:
+    """One playlist, folder or smart playlist of the Rekordbox library, as shown in the picker."""
+    name: str
+    path: str                  # "Folder / Sub / Name"
+    kind: str                  # "playlist" | "folder" | "smart"
+    size: int = 0
+    same_name: int = 1         # how many items of the library carry this name
+
+    @property
+    def usable(self) -> bool:
+        return self.kind == "playlist" and self.same_name == 1
+
+    @property
+    def problem(self) -> str:
+        """Why it cannot be a destination, in words the user can act on ("" if it can)."""
+        if self.kind == "folder":
+            return "a folder: tracks go in playlists, not folders"
+        if self.kind == "smart":
+            return "a smart playlist: Rekordbox fills it by rules, tracks cannot be added to it"
+        if self.same_name > 1:
+            return (f"{self.same_name} items share this name in Rekordbox: "
+                    "rename one of them there to use it")
+        return ""
+
+
+@dataclass(frozen=True)
 class Destinations:
     """Where each track goes: `mode` is per_playlist | common | both (see config.py)."""
     mode: str
@@ -274,6 +300,59 @@ def _find_playlist(rb, name: str):
 
 
 # ── plan and apply ────────────────────────────────────────────────────────────
+
+_KINDS = {_REGULAR_PLAYLIST: "playlist", 1: "folder", 4: "smart"}
+
+
+def list_playlists(db_path: Path) -> list[PlaylistInfo]:
+    """Every playlist, folder and smart playlist of the library, in library order.
+
+    Reads a temporary copy, never the real file. Items whose name is shared by several items
+    are marked, because a destination is found by name and must be unambiguous.
+    """
+    with _database_copy(db_path) as rb:
+        items = list(rb.get_playlist())
+        by_id = {str(i.ID): i for i in items}
+
+        def path_of(item) -> str:
+            parts, seen = [item.Name], set()
+            parent = str(item.ParentID) if item.ParentID not in (None, "root") else None
+            while parent and parent in by_id and parent not in seen:
+                seen.add(parent)
+                parts.append(by_id[parent].Name)
+                parent = str(by_id[parent].ParentID) if by_id[parent].ParentID not in (None, "root") else None
+            return " / ".join(reversed(parts))
+
+        counts: dict[str, int] = {}
+        for i in items:
+            counts[i.Name] = counts.get(i.Name, 0) + 1
+        return [
+            PlaylistInfo(
+                name=i.Name,
+                path=path_of(i),
+                kind=_KINDS.get(i.Attribute, "smart" if i.Attribute else "playlist"),
+                size=len(list(i.Songs)) if i.Attribute == _REGULAR_PLAYLIST else 0,
+                same_name=counts[i.Name],
+            )
+            for i in items
+        ]
+
+
+def playlist_problems(names: Sequence[str], infos: Sequence[PlaylistInfo]) -> dict[str, str]:
+    """For each wanted destination name that cannot be used as is, why (names that are free or
+    that match one regular playlist are absent). Used to warn before a plan fails."""
+    problems: dict[str, str] = {}
+    for name in names:
+        matches = [i for i in infos if i.name == name]
+        if not matches:
+            continue
+        if len(matches) > 1:
+            problems[name] = (f"{len(matches)} items are named {name!r} in Rekordbox: "
+                              "rename one of them there")
+        elif not matches[0].usable:
+            problems[name] = f"{name!r} is {matches[0].problem}"
+    return problems
+
 
 def _playlist_state(rb, name: str) -> PlaylistState:
     existing = _find_playlist(rb, name)

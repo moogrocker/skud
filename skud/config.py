@@ -31,6 +31,7 @@ class Config:
     rekordbox_db_path: Optional[Path] = None    # path to master.db
     rekordbox_match_threshold: float = 80.0     # minimum score (0-100) to flag a duplicate
     rekordbox_playlist: Optional[str] = None    # the common playlist `skud to-rekordbox` adds to
+    rekordbox_check: bool = True                # compare new tracks with the library (skip what you own)
     rekordbox_send: bool = False                # `skud to-rekordbox` on or off (the name above is kept when off)
     rekordbox_mode: str = "per_playlist"        # where tracks go: per_playlist | common | both
     cookies_from_browser: Optional[str] = None  # e.g. "chrome", "firefox", "edge"
@@ -101,6 +102,7 @@ def _load() -> Config:
         rekordbox_db_path=get_path("rekordbox_db_path"),
         rekordbox_match_threshold=float(get("rekordbox_match_threshold", 80)),
         rekordbox_playlist=rekordbox_playlist,
+        rekordbox_check=str(get("rekordbox_check", "true")).strip().lower() not in ("0", "false", "no", "off"),
         rekordbox_send=rekordbox_send,
         rekordbox_mode=rekordbox_mode,
         cookies_from_browser=get("cookies_from_browser") or None,

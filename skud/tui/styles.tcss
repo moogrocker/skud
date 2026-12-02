@@ -217,6 +217,123 @@ AddPlaylistScreen {
     color: $text-muted;
 }
 
+/* ── Settings ──────────────────────────────────────────────────────────────── */
+SettingsScreen, RekordboxPlaylistPicker {
+    align: center middle;
+}
+
+#settings-dialog {
+    width: 90%;
+    max-width: 100;
+    height: auto;
+    max-height: 100%;
+    border: double $primary;
+    background: $surface;
+    padding: 0 2;
+}
+
+#settings-title, #picker-title {
+    text-style: bold;
+    color: $accent;
+    margin-bottom: 1;
+}
+
+#settings-body {
+    height: auto;
+    max-height: 18;
+}
+
+#settings-dialog Checkbox, #settings-dialog RadioSet {
+    border: none;
+    padding: 0;
+    height: auto;
+    background: transparent;
+}
+
+#set-mode {
+    margin-left: 4;
+}
+
+#set-common-row, #set-library-row {
+    height: 1;
+    margin-top: 1;
+}
+
+#set-common-label, #set-library-label {
+    width: auto;
+    padding-right: 1;
+}
+
+#set-common, #set-library {
+    border: none;
+    height: 1;
+    padding: 0 1;
+    width: 1fr;
+    background: $boost;
+}
+
+#set-common:focus, #set-library:focus {
+    background: $primary-darken-2;
+}
+
+#set-choose {
+    border: none;
+    height: 1;
+    min-width: 11;
+    margin-left: 1;
+    background: $primary;
+    color: $text;
+}
+
+#set-choose:disabled {
+    background: $boost;
+    color: $text-muted;
+}
+
+#set-warning {
+    height: auto;
+    margin-top: 1;
+}
+
+#set-note, #set-hint, #picker-note {
+    color: $text-muted;
+}
+
+#set-note {
+    margin-top: 1;
+}
+
+#set-error {
+    height: auto;
+}
+
+#set-hint {
+    margin-top: 1;
+}
+
+#picker-dialog {
+    width: 90%;
+    max-width: 100;
+    height: 80%;
+    border: double $primary;
+    background: $surface;
+    padding: 0 2;
+}
+
+#picker-list {
+    height: 1fr;
+}
+
+#picker-detail {
+    height: auto;
+    min-height: 2;
+    margin-top: 1;
+}
+
+#picker-hint {
+    color: $text-muted;
+}
+
 /* ── Playlist chooser ──────────────────────────────────────────────────────── */
 PlaylistChooserScreen {
     align: center middle;

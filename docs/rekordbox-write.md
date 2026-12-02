@@ -8,6 +8,31 @@ playlist. It is off by default and is the only code in Skud that writes to a Rek
 Rekordbox's database is not meant to be edited by other programs, and Pioneer / AlphaTheta do not
 support it. The safeguards below exist for that reason.
 
+## Turning it on, and where tracks go
+
+Press `s` in the app (or run `skud setup --rekordbox`). The settings screen has:
+
+- **Skip tracks I already own in Rekordbox**: the comparison with your library.
+- **Send downloads to Rekordbox playlists**: the on/off switch. Turning it off keeps the playlist
+  name you chose.
+- **Where**: a Rekordbox playlist per YouTube playlist (same name), one common playlist, or both.
+- **Common playlist**: type a name (the playlist is created if it does not exist), or **Choose…**
+  one of the playlists that exist in your library. The list is read from a temporary copy of the
+  library.
+- **Rekordbox library**: the path of `master.db`.
+
+What the screen tells you, so nothing fails by surprise:
+
+| Situation | What you see |
+|---|---|
+| A name that is a folder, or a smart playlist | listed in the picker with a ⚠ and the reason; choosing it says why; a warning in the settings if it is a destination |
+| Several items with the same name in Rekordbox | the same: rename one of them in Rekordbox to use it |
+| The library cannot be read (unknown version, missing extra) | the reason, under the options |
+| Order | "New tracks go at the end of each playlist; nothing already there is moved or removed." |
+
+A track that is in two YouTube playlists is one file: it is added to the library once and linked
+to each destination playlist.
+
 ## What it does
 
 1. Finds the tracks Skud downloaded that are not in your library yet (it looks at the file path

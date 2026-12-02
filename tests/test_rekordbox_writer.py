@@ -35,8 +35,12 @@ class FakeSong:
 
 
 class FakePlaylist:
-    def __init__(self, name, attribute=0, songs=()):
+    _next_id = 1000
+
+    def __init__(self, name, attribute=0, songs=(), id_=None, parent="root"):
+        FakePlaylist._next_id += 1
         self.Name, self.Attribute, self.Songs, self.staged = name, attribute, list(songs), []
+        self.ID, self.ParentID = id_ if id_ is not None else str(FakePlaylist._next_id), parent
 
 
 class Store:
@@ -60,7 +64,8 @@ class FakeRB:
         return list(self.store.contents)
 
     def get_playlist(self, Name=None):
-        return [p for p in self.store.playlists + self.pending_playlists if p.Name == Name]
+        everything = self.store.playlists + self.pending_playlists
+        return list(everything) if Name is None else [p for p in everything if p.Name == Name]
 
     def get_artist(self):
         return list(self.store.artists) + self.pending_artists
@@ -364,6 +369,42 @@ def test_only_downloaded_tracks_with_a_file_and_not_yet_added_are_candidates(tmp
     added = downloaded(tmp_path, VID_C)
     db.mark_added_to_rekordbox([added.id])
     assert [t.id for t in db.get_tracks_to_send_to_rekordbox()] == [ok.id]
+
+
+# ── listing the library's playlists ───────────────────────────────────────────
+
+def test_list_playlists_gives_paths_kinds_sizes_and_flags_shared_names(library_files, store):
+    store.playlists += [
+        FakePlaylist("Sets", attribute=1, id_="10"),
+        FakePlaylist("Deep House", songs=[FakeSong(FakeContent("/x/1.mp3"))] * 2, id_="11", parent="10"),
+        FakePlaylist("Rules", attribute=4, id_="12"),
+        FakePlaylist("Twin", id_="13"), FakePlaylist("Twin", id_="14"),
+    ]
+    listed = rw.list_playlists(library_files)
+    infos = {(i.path, i.kind): i for i in listed}
+    deep = infos[("Sets / Deep House", "playlist")]
+    assert deep.name == "Deep House" and deep.size == 2 and deep.usable and deep.problem == ""
+    assert not infos[("Sets", "folder")].usable and "folder" in infos[("Sets", "folder")].problem
+    assert "smart playlist" in infos[("Rules", "smart")].problem
+    twins = [i for i in listed if i.name == "Twin"]
+    assert len(twins) == 2 and all(i.same_name == 2 and not i.usable for i in twins)
+    assert "rename one of them" in twins[0].problem
+
+
+def test_list_playlists_reads_a_copy_not_the_real_file(library_files, monkeypatch):
+    opened = []
+    monkeypatch.setattr(rw, "_open_database", lambda path: opened.append(path) or FakeRB(Store()))
+    rw.list_playlists(library_files)
+    assert opened and all(p != library_files for p in opened)
+
+
+def test_playlist_problems_name_only_what_cannot_be_used(library_files, store):
+    store.playlists += [FakePlaylist("Folder", attribute=1), FakePlaylist("Twin"), FakePlaylist("Twin"),
+                        FakePlaylist("Fine")]
+    infos = rw.list_playlists(library_files)
+    problems = rw.playlist_problems(["Folder", "Twin", "Fine", "Brand new"], infos)
+    assert set(problems) == {"Folder", "Twin"}
+    assert "folder" in problems["Folder"] and "2 items" in problems["Twin"]
 
 
 # ── several destination playlists ─────────────────────────────────────────────
