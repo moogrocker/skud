@@ -379,6 +379,7 @@ def test_list_playlists_gives_paths_kinds_sizes_and_flags_shared_names(library_f
         FakePlaylist("Deep House", songs=[FakeSong(FakeContent("/x/1.mp3"))] * 2, id_="11", parent="10"),
         FakePlaylist("Rules", attribute=4, id_="12"),
         FakePlaylist("Twin", id_="13"), FakePlaylist("Twin", id_="14"),
+        FakePlaylist("Trial playlist - Cloud Library Sync", attribute=-128, id_="15"),
     ]
     listed = rw.list_playlists(library_files)
     infos = {(i.path, i.kind): i for i in listed}
@@ -389,6 +390,8 @@ def test_list_playlists_gives_paths_kinds_sizes_and_flags_shared_names(library_f
     twins = [i for i in listed if i.name == "Twin"]
     assert len(twins) == 2 and all(i.same_name == 2 and not i.usable for i in twins)
     assert "rename one of them" in twins[0].problem
+    special = infos[("Trial playlist - Cloud Library Sync", "other")]       # Attribute -128 is not "smart"
+    assert not special.usable and "special Rekordbox item" in special.problem
 
 
 def test_list_playlists_reads_a_copy_not_the_real_file(library_files, monkeypatch):

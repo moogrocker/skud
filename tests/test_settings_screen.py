@@ -182,17 +182,18 @@ async def test_the_picker_lists_everything_but_only_lets_you_choose_a_usable_pla
         assert isinstance(app.screen, RekordboxPlaylistPicker)
         options = app.screen.query_one("#picker-list", OptionList)
         assert options.option_count == 5
-        assert "12 tracks" in str(options.get_option_at_index(1).prompt)
-        assert "⚠" in str(options.get_option_at_index(0).prompt)               # the folder
+        assert "12 tracks" in str(options.get_option_at_index(0).prompt)        # usable ones come first
+        assert "⚠" not in str(options.get_option_at_index(0).prompt)
+        assert "⚠" in str(options.get_option_at_index(1).prompt)                 # then the folder...
 
-        options.highlighted = 0
+        options.highlighted = 1
         await settle(pilot)
         assert "folder" in str(app.screen.query_one("#picker-detail", Static).render())
         await pilot.press("enter")                                                # not allowed: stays open
         await settle(pilot)
         assert isinstance(app.screen, RekordboxPlaylistPicker)
 
-        options.highlighted = 1
+        options.highlighted = 0
         await settle(pilot)
         await pilot.press("enter")
         await settle(pilot)

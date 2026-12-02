@@ -63,7 +63,7 @@ class PlaylistInfo:
     """One playlist, folder or smart playlist of the Rekordbox library, as shown in the picker."""
     name: str
     path: str                  # "Folder / Sub / Name"
-    kind: str                  # "playlist" | "folder" | "smart"
+    kind: str                  # "playlist" | "folder" | "smart" | "other" (a special Rekordbox item)
     size: int = 0
     same_name: int = 1         # how many items of the library carry this name
 
@@ -78,6 +78,8 @@ class PlaylistInfo:
             return "a folder: tracks go in playlists, not folders"
         if self.kind == "smart":
             return "a smart playlist: Rekordbox fills it by rules, tracks cannot be added to it"
+        if self.kind == "other":
+            return "a special Rekordbox item (such as the Cloud Library trial playlist): tracks cannot be added to it"
         if self.same_name > 1:
             return (f"{self.same_name} items share this name in Rekordbox: "
                     "rename one of them there to use it")
@@ -330,7 +332,7 @@ def list_playlists(db_path: Path) -> list[PlaylistInfo]:
             PlaylistInfo(
                 name=i.Name,
                 path=path_of(i),
-                kind=_KINDS.get(i.Attribute, "smart" if i.Attribute else "playlist"),
+                kind=_KINDS.get(i.Attribute, "other"),
                 size=len(list(i.Songs)) if i.Attribute == _REGULAR_PLAYLIST else 0,
                 same_name=counts[i.Name],
             )

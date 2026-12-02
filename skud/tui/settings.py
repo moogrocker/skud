@@ -40,7 +40,8 @@ class RekordboxPlaylistPicker(ModalScreen[str | None]):
 
     def __init__(self, infos: list) -> None:
         super().__init__()
-        self._infos = infos
+        # the playlists that can be chosen first: a library can hold dozens of smart playlists
+        self._infos = sorted(infos, key=lambda info: not info.usable)
 
     def compose(self) -> ComposeResult:
         with Container(id="picker-dialog"):
