@@ -1,12 +1,12 @@
-"""Add the tracks Skud downloaded to a Rekordbox playlist (`skud to-rekordbox`).
+"""Add the tracks Skud downloaded to Rekordbox playlists (`skud to-rekordbox`).
 
 This is the only place where Skud writes to a Rekordbox library, so it is deliberately
-cautious. It is off unless `rekordbox_playlist` is set, and:
+cautious. It is off unless `rekordbox_send` is on (or a playlist is given), and:
 
 - it reports what it would do unless asked to apply it;
 - it refuses to run while Rekordbox is open (pyrekordbox enforces this too);
 - it copies master.db and masterPlaylists6.xml first;
-- it only adds: one playlist (created if missing), the new tracks, and their artists;
+- it only adds: playlists (created if missing), the new tracks, and their artists;
   it never deletes or reorders anything;
 - it reads the library from a temporary copy when only planning;
 - it checks afterwards that the tracks are really in the playlist;
@@ -21,10 +21,10 @@ import shutil
 import tempfile
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional, Sequence, Union
 
 from . import db, dirs
 from .errors import UserFacingError
@@ -38,6 +38,7 @@ BACKUPS_KEPT = 5
 _TOPIC_SUFFIX = re.compile(r"\s*-\s*topic\s*$", re.IGNORECASE)
 _BACKUP_DIR_NAME = re.compile(r"^\d{8}-\d{6}$")
 _REGULAR_PLAYLIST = 0   # DjmdPlaylist.Attribute: 0 playlist, 1 folder, 4 smart playlist
+DEFAULT_COMMON_PLAYLIST = "skud"
 
 
 # ── data ──────────────────────────────────────────────────────────────────────
@@ -51,6 +52,17 @@ class Candidate:
     length_s: Optional[int]
     bitrate_kbps: Optional[int]
     sample_rate: Optional[int]
+    # Rekordbox playlists it goes to (empty: the plan's only playlist), and every Skud track
+    # row for this file: one video in two YouTube playlists is two rows but one file.
+    destinations: tuple[str, ...] = ()
+    tracks: tuple[Track, ...] = ()
+
+
+@dataclass(frozen=True)
+class Destinations:
+    """Where each track goes: `mode` is per_playlist | common | both (see config.py)."""
+    mode: str
+    common: str = DEFAULT_COMMON_PLAYLIST
 
 
 @dataclass(frozen=True)
@@ -62,10 +74,18 @@ class PlaylistState:
 
 @dataclass
 class Plan:
-    playlist: PlaylistState
+    playlists: list[PlaylistState] = field(default_factory=list)    # every destination, in order
     to_add: list[Candidate] = field(default_factory=list)
     already_there: list[Track] = field(default_factory=list)
     file_missing: list[Track] = field(default_factory=list)
+
+    @property
+    def playlist(self) -> PlaylistState:
+        """The first (for a single destination: the only) playlist."""
+        return self.playlists[0] if self.playlists else PlaylistState("", False, 0)
+
+    def destinations_of(self, candidate: Candidate) -> tuple[str, ...]:
+        return candidate.destinations or (self.playlist.name,)
 
 
 @dataclass(frozen=True)
@@ -73,6 +93,7 @@ class ApplyResult:
     added: int
     created_playlist: bool
     backup: Path
+    created_playlists: tuple[str, ...] = ()
 
 
 # ── pure helpers ──────────────────────────────────────────────────────────────
@@ -104,14 +125,39 @@ def make_candidate(track: Track, path: Path) -> Candidate:
     )
 
 
+def destination_names(track: Track, target: Destinations, titles: dict[str, str]) -> tuple[str, ...]:
+    """The Rekordbox playlists a track goes to: its YouTube playlist's name, the common one, or both."""
+    common = target.common.strip() or DEFAULT_COMMON_PLAYLIST
+    own = (titles.get(track.playlist_id) or "").strip()
+    if target.mode == "common" or not own:
+        names = [common]
+    elif target.mode == "both":
+        names = [own, common]
+    else:
+        names = [own]
+    return tuple(dict.fromkeys(names))
+
+
 def build_plan(
     tracks: list[Track],
     library: RekordboxLibrary,
-    playlist: PlaylistState,
+    playlist: Optional[PlaylistState],
     limit: Optional[int] = None,
+    destinations: Optional[Callable[[Track], Sequence[str]]] = None,
 ) -> Plan:
-    """Decide, without touching anything, what would be added."""
-    plan = Plan(playlist=playlist)
+    """Decide, without touching anything, what would be added.
+
+    With `destinations`, each file goes to the playlists that function names for its tracks
+    (the caller then fills `plan.playlists` from the library); without it, to `playlist`.
+    """
+    plan = Plan(playlists=[playlist] if playlist is not None else [])
+    rows: dict[str, list[Track]] = {}
+    names: dict[str, list[str]] = {}
+    for track in tracks:
+        rows.setdefault(track.video_id, []).append(track)
+        if destinations is not None:
+            names.setdefault(track.video_id, [])
+            names[track.video_id] += [n for n in destinations(track) if n not in names[track.video_id]]
     seen: set[str] = set()
     for track in tracks:
         if track.video_id in seen:
@@ -123,7 +169,12 @@ def build_plan(
             plan.already_there.append(track)
         else:
             seen.add(track.video_id)
-            plan.to_add.append(make_candidate(track, path))
+            candidate = make_candidate(track, path)
+            plan.to_add.append(replace(
+                candidate,
+                destinations=tuple(names.get(track.video_id, ())),
+                tracks=tuple(rows[track.video_id]),
+            ))
     if limit:
         plan.to_add = plan.to_add[:limit]
     return plan
@@ -224,14 +275,24 @@ def _find_playlist(rb, name: str):
 
 # ── plan and apply ────────────────────────────────────────────────────────────
 
-def make_plan(playlist_name: str, db_path: Path, limit: Optional[int] = None) -> Plan:
+def _playlist_state(rb, name: str) -> PlaylistState:
+    existing = _find_playlist(rb, name)
+    return PlaylistState(name, existing is not None, len(list(existing.Songs)) if existing else 0)
+
+
+def make_plan(target: Union[str, Destinations], db_path: Path, limit: Optional[int] = None) -> Plan:
+    """Plan what to send. `target` is one playlist name, or a Destinations (per-playlist...)."""
     with _database_copy(db_path) as rb:
         library = RekordboxLibrary(_tracks_from(rb), source=f"DB:{db_path.name}")
-        existing = _find_playlist(rb, playlist_name)
-        state = PlaylistState(
-            playlist_name, existing is not None, len(list(existing.Songs)) if existing else 0
-        )
-    return build_plan(db.get_tracks_to_send_to_rekordbox(), library, state, limit)
+        tracks = db.get_tracks_to_send_to_rekordbox()
+        if isinstance(target, str):
+            return build_plan(tracks, library, _playlist_state(rb, target), limit)
+        titles = {p.id: p.title for p in db.get_all_playlists()}
+        plan = build_plan(tracks, library, None, limit,
+                          destinations=lambda t: destination_names(t, target, titles))
+        names = dict.fromkeys(n for c in plan.to_add for n in c.destinations)
+        plan.playlists = [_playlist_state(rb, name) for name in names]
+        return plan
 
 
 def apply_plan(plan: Plan, db_path: Path, allow_untested: bool = False) -> ApplyResult:
@@ -243,12 +304,19 @@ def apply_plan(plan: Plan, db_path: Path, allow_untested: bool = False) -> Apply
     undo = f"Your library was backed up first: copy the files from {backup} back to undo."
 
     rb = _open_database(db_path)
-    created = False
+    created: list[str] = []
+    targets: dict[str, object] = {}
+
+    def target(name: str):
+        if name not in targets:
+            playlist = _find_playlist(rb, name)
+            if playlist is None:
+                playlist = rb.create_playlist(name)
+                created.append(name)
+            targets[name] = playlist
+        return targets[name]
+
     try:
-        playlist = _find_playlist(rb, plan.playlist.name)
-        if playlist is None:
-            playlist = rb.create_playlist(plan.playlist.name)
-            created = True
         artists = {a.Name.casefold(): a for a in rb.get_artist() if a.Name}
         for c in plan.to_add:
             artist = None
@@ -264,7 +332,8 @@ def apply_plan(plan: Plan, db_path: Path, allow_untested: bool = False) -> Apply
                 "SampleRate": c.sample_rate,
             }
             content = rb.add_content(str(c.path), **{k: v for k, v in fields.items() if v is not None})
-            rb.add_to_playlist(playlist, content)
+            for name in plan.destinations_of(c):          # the file is added once, then linked
+                rb.add_to_playlist(target(name), content)
         rb.commit()
     except UserFacingError:
         _rollback(rb)
@@ -276,13 +345,17 @@ def apply_plan(plan: Plan, db_path: Path, allow_untested: bool = False) -> Apply
         _close(rb)
 
     verified = _verify(db_path, plan)
-    db.mark_added_to_rekordbox([c.track.id for c in plan.to_add if str(c.path) in verified])
+    db.mark_added_to_rekordbox(
+        [t.id for c in plan.to_add if str(c.path) in verified for t in (c.tracks or (c.track,))]
+    )
     missing = [c for c in plan.to_add if str(c.path) not in verified]
     if missing:
+        where = "the playlist" if len(plan.playlists) <= 1 else "their playlists"
         raise UserFacingError(
-            f"{len(missing)} track(s) could not be found in the playlist after writing. {undo}"
+            f"{len(missing)} track(s) could not be found in {where} after writing. {undo}"
         )
-    return ApplyResult(added=len(plan.to_add), created_playlist=created, backup=backup)
+    return ApplyResult(added=len(plan.to_add), created_playlist=bool(created), backup=backup,
+                       created_playlists=tuple(created))
 
 
 def _rollback(rb) -> None:
@@ -293,13 +366,18 @@ def _rollback(rb) -> None:
 
 
 def _verify(db_path: Path, plan: Plan) -> set[str]:
-    """Paths of the planned tracks that really are in the playlist, read back from disk."""
+    """Paths of the planned tracks that really are in every playlist they were meant for."""
     rb = _open_database(db_path)
     try:
-        playlist = _find_playlist(rb, plan.playlist.name)
-        if playlist is None:
-            return set()
-        in_playlist = {s.Content.FolderPath for s in playlist.Songs if s.Content is not None}
-        return {str(c.path) for c in plan.to_add} & in_playlist
+        in_playlist: dict[str, set[str]] = {}
+        for name in dict.fromkeys(n for c in plan.to_add for n in plan.destinations_of(c)):
+            playlist = _find_playlist(rb, name)
+            in_playlist[name] = (
+                {s.Content.FolderPath for s in playlist.Songs if s.Content is not None} if playlist else set()
+            )
+        return {
+            str(c.path) for c in plan.to_add
+            if all(str(c.path) in in_playlist[n] for n in plan.destinations_of(c))
+        }
     finally:
         _close(rb)

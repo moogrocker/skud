@@ -366,6 +366,111 @@ def test_only_downloaded_tracks_with_a_file_and_not_yet_added_are_candidates(tmp
     assert [t.id for t in db.get_tracks_to_send_to_rekordbox()] == [ok.id]
 
 
+# ── several destination playlists ─────────────────────────────────────────────
+
+def downloaded_in(tmp_path, playlist_id, playlist_title, video_id, title="Some Title", artist="Some Artist"):
+    """Like downloaded(), in a chosen YouTube playlist; the file is shared by every playlist."""
+    db.upsert_playlist(playlist_id, playlist_title)
+    track = db.insert_track(playlist_id, video_id, f"{artist} - {title}", "Chan", 0)
+    path = tmp_path / "music" / f"{title} [{video_id}].mp3"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"not really audio")
+    db.set_track_downloading(track.id)
+    db.set_track_downloaded(track.id, str(path), 16, artist, title, 200)
+    return db.get_track_by_id(track.id)
+
+
+def songs(store, name):
+    return [s.Content.Title for p in store.playlists if p.Name == name for s in p.Songs]
+
+
+def test_destination_names_follow_the_mode():
+    t = Track(id=1, playlist_id="PL1", video_id=VID_A, title="x", state=TrackState.DOWNLOADED)
+    titles = {"PL1": "Deep House"}
+
+    def names(mode, common="skud"):
+        return rw.destination_names(t, rw.Destinations(mode, common), titles)
+
+    assert names("per_playlist") == ("Deep House",)
+    assert names("common", "all") == ("all",)
+    assert names("both", "all") == ("Deep House", "all")
+    assert names("both", "Deep House") == ("Deep House",)                   # never twice
+    assert rw.destination_names(t, rw.Destinations("per_playlist", "all"), {}) == ("all",)   # no title: common
+
+
+def test_per_playlist_mode_sends_each_track_to_its_own_playlist(tmp_path, library_files, store):
+    downloaded_in(tmp_path, "PLa", "Deep House", VID_A, title="Funk One")
+    downloaded_in(tmp_path, "PLb", "Acid", VID_B, title="Squelch")
+    plan = rw.make_plan(rw.Destinations("per_playlist"), library_files)
+    assert [p.name for p in plan.playlists] == ["Deep House", "Acid"]
+    assert all(not p.exists for p in plan.playlists)
+
+    result = rw.apply_plan(plan, library_files)
+
+    assert (result.added, result.created_playlists) == (2, ("Deep House", "Acid"))
+    assert songs(store, "Deep House") == ["Funk One"] and songs(store, "Acid") == ["Squelch"]
+    assert db.get_tracks_to_send_to_rekordbox() == []
+
+
+def test_common_mode_sends_everything_to_one_playlist(tmp_path, library_files, store):
+    downloaded_in(tmp_path, "PLa", "Deep House", VID_A, title="Funk One")
+    downloaded_in(tmp_path, "PLb", "Acid", VID_B, title="Squelch")
+    rw.apply_plan(rw.make_plan(rw.Destinations("common", "everything"), library_files), library_files)
+    assert [p.Name for p in store.playlists] == ["everything"]
+    assert songs(store, "everything") == ["Funk One", "Squelch"]
+
+
+def test_both_mode_adds_the_file_once_and_links_it_to_each_playlist(tmp_path, library_files, store):
+    downloaded_in(tmp_path, "PLa", "Deep House", VID_A, title="Funk One")
+    downloaded_in(tmp_path, "PLb", "Acid", VID_B, title="Squelch")
+    rw.apply_plan(rw.make_plan(rw.Destinations("both", "everything"), library_files), library_files)
+    assert len(store.contents) == 2                                          # two files, not four
+    assert songs(store, "Deep House") == ["Funk One"] and songs(store, "Acid") == ["Squelch"]
+    assert songs(store, "everything") == ["Funk One", "Squelch"]
+
+
+def test_one_video_in_two_youtube_playlists_is_added_once_and_marks_both_rows(tmp_path, library_files, store):
+    first = downloaded_in(tmp_path, "PLa", "Deep House", VID_A, title="Funk One")
+    second = downloaded_in(tmp_path, "PLb", "Acid", VID_A, title="Funk One")      # same video, same file
+    plan = rw.make_plan(rw.Destinations("per_playlist"), library_files)
+    assert len(plan.to_add) == 1 and set(plan.to_add[0].destinations) == {"Deep House", "Acid"}
+
+    rw.apply_plan(plan, library_files)
+
+    assert len(store.contents) == 1
+    assert songs(store, "Deep House") == ["Funk One"] and songs(store, "Acid") == ["Funk One"]
+    assert db.get_tracks_to_send_to_rekordbox() == []                        # both rows are done
+    assert db.get_track_by_id(first.id).rekordbox_added_at and db.get_track_by_id(second.id).rekordbox_added_at
+
+
+def test_an_existing_playlist_is_reused_and_only_the_missing_one_is_created(tmp_path, library_files, store):
+    store.playlists.append(FakePlaylist("Deep House", songs=[FakeSong(FakeContent("/x/old.mp3", Title="Old"))]))
+    downloaded_in(tmp_path, "PLa", "Deep House", VID_A, title="Funk One")
+    downloaded_in(tmp_path, "PLb", "Acid", VID_B, title="Squelch")
+    plan = rw.make_plan(rw.Destinations("per_playlist"), library_files)
+    assert plan.playlists == [rw.PlaylistState("Deep House", True, 1), rw.PlaylistState("Acid", False, 0)]
+    result = rw.apply_plan(plan, library_files)
+    assert result.created_playlists == ("Acid",)
+    assert songs(store, "Deep House") == ["Old", "Funk One"]                 # appended at the end, nothing moved
+
+
+def test_an_ambiguous_or_special_destination_stops_the_plan_with_its_name(tmp_path, library_files, store):
+    downloaded_in(tmp_path, "PLa", "Deep House", VID_A)
+    store.playlists += [FakePlaylist("Deep House"), FakePlaylist("Deep House")]
+    with pytest.raises(UserFacingError, match="Deep House"):
+        rw.make_plan(rw.Destinations("per_playlist"), library_files)
+
+
+def test_a_failed_check_afterwards_names_every_playlist_case(tmp_path, library_files, monkeypatch):
+    downloaded_in(tmp_path, "PLa", "Deep House", VID_A)
+    downloaded_in(tmp_path, "PLb", "Acid", VID_B)
+    plan = rw.make_plan(rw.Destinations("per_playlist"), library_files)
+    monkeypatch.setattr(rw, "_verify", lambda *a: set())
+    with pytest.raises(UserFacingError, match="their playlists"):
+        rw.apply_plan(plan, library_files)
+    assert len(db.get_tracks_to_send_to_rekordbox()) == 2                    # nothing was marked
+
+
 # ── the command ───────────────────────────────────────────────────────────────
 
 def args(**kw):
@@ -427,6 +532,32 @@ def test_nothing_to_add_is_said_plainly(configured, capsys):
     configured()
     cli.cmd_to_rekordbox(args(apply=True))
     assert "Nothing to add." in capsys.readouterr().out
+
+
+def test_command_per_playlist_shows_every_destination_and_the_order_note(tmp_path, configured, store, capsys, library_files):
+    from skud import settings
+    configured(playlist=None)
+    settings.update_user_config({"rekordbox_send": True, "rekordbox_mode": "per_playlist"})
+    downloaded_in(tmp_path, "PLa", "Deep House", VID_A, title="Funk One")
+    downloaded_in(tmp_path, "PLb", "Acid", VID_B, title="Squelch")
+    cli.cmd_to_rekordbox(args())
+    out = capsys.readouterr().out
+    assert "Rekordbox playlists (2)" in out and "'Deep House': will be created, +1" in out
+    assert "Funk One  -> Deep House" in out and "at the end of each playlist" in out
+    assert store.playlists == []                                                # a dry run
+
+    cli.cmd_to_rekordbox(args(apply=True))
+    out = capsys.readouterr().out
+    assert "Added 2 track(s) to 2 playlists. Created: Deep House, Acid." in out
+    assert songs(store, "Deep House") == ["Funk One"] and songs(store, "Acid") == ["Squelch"]
+
+
+def test_command_off_says_where_to_turn_it_on(configured):
+    from skud import settings
+    configured(playlist=None)
+    settings.update_user_config({"rekordbox_send": False})
+    with pytest.raises(UserFacingError, match="key s"):
+        cli.cmd_to_rekordbox(args())
 
 
 # ── config and doctor ─────────────────────────────────────────────────────────

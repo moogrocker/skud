@@ -124,12 +124,21 @@ def cmd_add(args) -> None:
 
 
 def _print_rekordbox_plan(plan, shown: int = 15) -> None:
-    pl = plan.playlist
-    where = f"exists, {pl.size} tracks" if pl.exists else "will be created"
-    print(f"\nRekordbox playlist {pl.name!r}: {where}")
+    if len(plan.playlists) <= 1:
+        pl = plan.playlist
+        if pl.name:
+            where = f"exists, {pl.size} tracks" if pl.exists else "will be created"
+            print(f"\nRekordbox playlist {pl.name!r}: {where}")
+    else:
+        print(f"\nRekordbox playlists ({len(plan.playlists)}):")
+        for pl in plan.playlists:
+            count = sum(1 for c in plan.to_add if pl.name in plan.destinations_of(c))
+            where = f"exists, {pl.size} tracks" if pl.exists else "will be created"
+            print(f"    {pl.name!r}: {where}, +{count}")
     print(f"To add: {len(plan.to_add)} track(s)")
     for c in plan.to_add[:shown]:
-        print(f"    {(c.artist + ' – ') if c.artist else ''}{c.title}"[:100])
+        into = f"  -> {', '.join(plan.destinations_of(c))}" if len(plan.playlists) > 1 else ""
+        print(f"    {(c.artist + ' – ') if c.artist else ''}{c.title}{into}"[:110])
     if len(plan.to_add) > shown:
         print(f"    ... and {len(plan.to_add) - shown} more")
     skipped = []
@@ -139,24 +148,40 @@ def _print_rekordbox_plan(plan, shown: int = 15) -> None:
         skipped.append(f"{len(plan.file_missing)} file not found")
     if skipped:
         print("Skipped: " + ", ".join(skipped))
+    if plan.to_add:
+        print("New tracks go at the end of each playlist; nothing already there is moved or removed.")
+
+
+def _rekordbox_target(args, cfg):
+    """What `to-rekordbox` sends to: --playlist (one playlist), else what the settings say."""
+    from . import rekordbox_writer as rw
+    from .errors import UserFacingError
+
+    if args.playlist:
+        return args.playlist
+    if not cfg.rekordbox_send:
+        raise UserFacingError(
+            "Sending tracks to Rekordbox is off. Turn it on in the app (key s), with "
+            "`skud setup --rekordbox`, or by setting rekordbox_send = true in the config; "
+            "or give --playlist."
+        )
+    common = cfg.rekordbox_playlist or rw.DEFAULT_COMMON_PLAYLIST
+    if cfg.rekordbox_mode == "common":
+        return common
+    return rw.Destinations(cfg.rekordbox_mode, common)
 
 
 def cmd_to_rekordbox(args) -> None:
-    """Add the downloaded tracks to a Rekordbox playlist. Off unless a playlist is configured."""
+    """Add the downloaded tracks to Rekordbox playlists. Off unless switched on in the settings."""
     from . import rekordbox_writer as rw
     from .errors import UserFacingError
 
     cfg = get_config()
-    playlist = args.playlist or (cfg.rekordbox_playlist if cfg.rekordbox_send else None)
-    if not playlist:
-        raise UserFacingError(
-            "Sending tracks to Rekordbox is off. Turn it on with `skud setup --rekordbox` "
-            "(or set rekordbox_send = true in the config), or give --playlist."
-        )
+    target = _rekordbox_target(args, cfg)
     if not cfg.rekordbox_db_path or not cfg.rekordbox_db_path.is_file():
         raise UserFacingError("Your Rekordbox library is not configured: run `skud setup --rekordbox`.")
 
-    plan = rw.make_plan(playlist, cfg.rekordbox_db_path, limit=args.limit)
+    plan = rw.make_plan(target, cfg.rekordbox_db_path, limit=args.limit)
     _print_rekordbox_plan(plan)
     if not plan.to_add:
         print("\nNothing to add.")
@@ -167,8 +192,12 @@ def cmd_to_rekordbox(args) -> None:
         return
 
     result = rw.apply_plan(plan, cfg.rekordbox_db_path, allow_untested=args.allow_untested_version)
-    created = " (playlist created)" if result.created_playlist else ""
-    print(f"\nAdded {result.added} track(s) to {playlist!r}{created}.")
+    if len(plan.playlists) <= 1:
+        created = " (playlist created)" if result.created_playlist else ""
+        print(f"\nAdded {result.added} track(s) to {plan.playlist.name!r}{created}.")
+    else:
+        created = f" Created: {', '.join(result.created_playlists)}." if result.created_playlists else ""
+        print(f"\nAdded {result.added} track(s) to {len(plan.playlists)} playlists.{created}")
     print(f"Backup of your library: {result.backup}")
     print("Open Rekordbox: it offers to analyse the new tracks, click OK.\n"
           "To undo: close Rekordbox and copy the files from that backup folder back.")
