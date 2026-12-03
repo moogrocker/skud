@@ -200,7 +200,8 @@ async def test_it_fits_an_80x24_terminal(library, two_playlists, writes):
         screen = await open_send(app, pilot)
         dialog = screen.query_one("#send-dialog")
         assert dialog.region.right <= 80 and dialog.region.bottom <= 24
-        assert screen.query_one("#send-hint").region.bottom <= 24
+        hint = screen.query_one("#send-hint")
+        assert dialog.content_region.contains_region(hint.region), f"{hint.region} / {dialog.content_region}"
 
 
 async def test_r_is_in_the_help():
@@ -209,4 +210,4 @@ async def test_r_is_in_the_help():
         await settle(pilot)
         await pilot.press("question_mark")
         await settle(pilot)
-        assert "Send downloaded tracks to Rekordbox" in "\n".join(str(w.render()) for w in app.screen.query(Static))
+        assert "Send downloads to Rekordbox playlists" in "\n".join(str(w.render()) for w in app.screen.query(Static))

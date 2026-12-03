@@ -185,6 +185,7 @@ skud/tui/screens.py    MainScreen and its modal screens (confirm, help, add, log
 skud/tui/settings.py   settings screen (key s) and the Rekordbox playlist picker
 skud/tui/google.py     connect a Google account inside the app (setup and key g): steps, JSON file, sign-in
 skud/tui/rekordbox_send.py   key R: the plan, written only on W
+skud/tui/rekordbox_menu.py   key r: one menu for everything Rekordbox (skip owned, review, send)
 skud/tui/wizard.py     the visual first-run setup;  chooser.py the playlist checklist
 skud/tui/widgets.py    CheckList (Space checks, Enter submits);  messages.py  Textual messages
 skud/tui/styles.tcss   all styles (shipped in the wheel: CI checks it)
@@ -264,18 +265,18 @@ is the plan in words, shared by the command and the app. Tests use a fake Rekord
 
 | Key | Action |
 |---|---|
+| `a` | Add a public playlist (footer) |
+| `y` | Sync (footer) |
+| `d` | Download the selected (or current) tracks (footer) |
+| `r` | Rekordbox menu: skip what the user owns, review matches, send to playlists (footer) |
+| `s` | Settings: Google account, playlists, Rekordbox options, shortcuts, log, music folder (footer) |
 | `?` | Help |
-| `a` | Add a public playlist |
+| `g` | Google account: connect (steps, JSON file, sign-in) or disconnect |
 | `p` | Choose the playlists to track |
-| `y` | Sync |
-| `d` | Download the selected (or current) tracks |
 | `D` | Download all NEW tracks of the playlist (asks first) |
 | `x` | Stop tracking the current playlist |
-| `r` | Check NEW tracks against Rekordbox |
-| `v` | Review uncertain Rekordbox matches |
-| `R` | Send downloads to Rekordbox playlists (plan, then `W`) |
-| `g` | Google account: connect (steps, JSON file, sign-in) or disconnect |
-| `s` | Settings |
+| `v` | Review uncertain Rekordbox matches (also in the `r` menu) |
+| `R` | Send downloads to Rekordbox playlists (plan, then `W`; also in the `r` menu) |
 | `f` | Show only NEW tracks |
 | `/` | Search |
 | `o` | Open the music folder |
@@ -283,6 +284,12 @@ is the plan in words, shared by the command and the app. Tests use a fake Rekord
 | `space` | Select / unselect a track |
 | `left` / `right` | Switch between playlists and tracks |
 | `escape` | Clear the search |
+
+Only the five keys marked "footer" are shown in the footer, on purpose: a footer with a dozen keys is
+unreadable. Everything else is reachable from Settings (`s`) and listed in the help (`?`).
+
+After the first sync, once (`rekordbox_first_check_offered` in `config.toml`), the app offers to compare
+the new tracks with the Rekordbox library: otherwise they all show as NEW.
 
 ## Tests
 

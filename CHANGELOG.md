@@ -33,6 +33,11 @@ First public version.
 - `skud check-library --rescore [--apply]` re-scores the Rekordbox matches still waiting for review.
 - The Rekordbox review lists a video once even when it is in several playlists.
 - `D` (download all) asks for confirmation. The app fits an 80x24 terminal.
+- `r` opens one Rekordbox menu (skip what you own, review matches, send to playlists), each choice saying
+  what it will act on. After the first sync the app offers, once, to compare the new tracks with your
+  Rekordbox library, which would otherwise all show as NEW.
+- The footer shows five keys (`a`, `y`, `d`, `r`, `s`). Settings (`s`) now also holds the Google account, the
+  playlists to track, the keyboard shortcuts, the download log and the music folder.
 - `AGENTS.md`: what a coding agent needs to help set Skud up or change it, kept in line with the
   code by a test. `PRIVACY.md`.
 - README screenshots and an animation, generated from made-up data (`scripts/`).
@@ -41,6 +46,9 @@ First public version.
   with the first steps.
 
 ### Changed
+- In the first-run setup, the two Rekordbox options are separate boxes, each explained, and the playlist
+  name field is gone: tracks go to a Rekordbox playlist named like their YouTube playlist (change it in
+  Settings). Unticking "Skip tracks I already own" now really turns it off.
 - One install command: Rekordbox support (`pyrekordbox`, 0.4 to 0.5) is always installed, no
   `skud[rekordbox]` extra to remember (the old command still works).
 - `rekordbox_send` is the on/off switch of sending to Rekordbox; a config with only

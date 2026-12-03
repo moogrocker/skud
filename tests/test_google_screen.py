@@ -393,7 +393,8 @@ async def test_every_phase_fits_an_80x24_terminal(phase):
         dialog = screen.query_one("#google-dialog")
         assert dialog.region.right <= 80 and dialog.region.bottom <= 24
         hint = screen.query_one("#g-hint")
-        assert hint.region.bottom <= 24 and hint.region.height >= 1
+        assert hint.region.height >= 1 and dialog.content_region.contains_region(hint.region), \
+            f"the hint {hint.region} is outside the content {dialog.content_region}"
 
 
 async def test_while_waiting_the_paste_field_is_visible_at_80x24():

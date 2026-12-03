@@ -17,7 +17,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container
 from textual.screen import Screen
-from textual.widgets import Input, Label, SelectionList, Static
+from textual.widgets import Input, Label, Static
 from textual.widgets.selection_list import Selection
 
 from .. import auth, doctor, playlists, settings
@@ -28,7 +28,7 @@ from ..platform import find_rekordbox_db
 from ..setup_wizard import DEFAULT_REKORDBOX_PLAYLIST
 from .chooser import PlaylistChooserScreen
 from .google import GoogleSetupScreen
-from .widgets import CheckList
+from .widgets import CheckList, StackedCheckList
 
 
 # ── what the wizard collects, and how it is saved (no UI here) ────────────────
@@ -41,7 +41,8 @@ class WizardState:
     rekordbox_db: Optional[Path] = None
     skip_owned: bool = True
     send_to_rekordbox: bool = False
-    rekordbox_playlist: str = DEFAULT_REKORDBOX_PLAYLIST
+    rekordbox_playlist: str = DEFAULT_REKORDBOX_PLAYLIST      # the common playlist (kept for the settings)
+    rekordbox_mode: str = "per_playlist"                      # where tracks go (see the settings, key s)
     public_url: Optional[str] = None
     tracked_account_playlists: bool = False
 
@@ -63,6 +64,12 @@ def steps_for(state: WizardState) -> list[str]:
         steps.append("rekordbox")
     steps.append("check")
     return steps
+
+
+def _short_path(path) -> str:
+    """The end of a long path: enough to recognise the file, short enough for one line."""
+    parts = Path(path).parts
+    return str(path) if len(parts) <= 3 else "…/" + "/".join(parts[-2:])
 
 
 def validate_folder(raw: str) -> tuple[Optional[Path], str]:
@@ -87,10 +94,11 @@ def apply_state(state: WizardState) -> None:
     remove: list[str] = []
     if state.rekordbox_db is not None and (state.skip_owned or state.send_to_rekordbox):
         updates["rekordbox_db_path"] = state.rekordbox_db
+        updates["rekordbox_check"] = bool(state.skip_owned)       # was never saved: unticking had no effect
     if state.rekordbox_db is not None and state.send_to_rekordbox:
         updates["rekordbox_send"] = True
+        updates["rekordbox_mode"] = state.rekordbox_mode
         updates["rekordbox_playlist"] = state.rekordbox_playlist.strip() or DEFAULT_REKORDBOX_PLAYLIST
-        updates["rekordbox_mode"] = "common"      # this step asks for one playlist
     else:
         updates["rekordbox_send"] = False         # off, but the name stays for when it is turned on again
     settings.update_user_config(updates, remove=tuple(remove))
@@ -113,6 +121,8 @@ class WizardScreen(Screen[WizardResult]):
             rekordbox_db=library if library and Path(library).is_file() else None,
             rekordbox_playlist=cfg.rekordbox_playlist or DEFAULT_REKORDBOX_PLAYLIST,
             send_to_rekordbox=cfg.rekordbox_send,
+            rekordbox_mode=cfg.rekordbox_mode,
+            skip_owned=cfg.rekordbox_check,
         )
         self._steps = steps_for(self.state)
         self._index = 0
@@ -149,8 +159,6 @@ class WizardScreen(Screen[WizardResult]):
         if self.step != "welcome":
             done = "▰" * self._index + "▱" * (total - self._index)
             progress.update(f"[dim]Step {self._index} of {total}   {done}[/dim]")
-        if self.step == "rekordbox":
-            self._show_playlist_field("send" in {s for s in self.query_one("#rekordbox-list", CheckList).selected})
         for focusable in (CheckList, Input):
             found = body.query(focusable)
             if found:
@@ -224,22 +232,23 @@ class WizardScreen(Screen[WizardResult]):
             has_support = False
         widgets = [
             Label("Rekordbox", classes="wizard-question"),
-            Static(f"Library found: {escape(str(self.state.rekordbox_db))}", classes="wizard-note"),
-            CheckList(
-                Selection("Skip tracks I already own   reads your library, never changes it", "skip",
-                          self.state.skip_owned),
-                Selection("Add new downloads to a Rekordbox playlist   writes to your library, "
-                          "with a backup first", "send", self.state.send_to_rekordbox),
-                id="rekordbox-list",
-            ),
-            Static("Playlist name (created in Rekordbox if it does not exist):", id="rkb-label",
-                   classes="wizard-note"),
-            Input(value=self.state.rekordbox_playlist, id="rkb-playlist"),
+            Static(f"Library found: {escape(_short_path(self.state.rekordbox_db))}", classes="wizard-note"),
+            StackedCheckList(Selection("Skip tracks I already own", "skip", self.state.skip_owned),
+                             id="rkb-skip", classes="rkb-box"),
+            Static("Skud leaves out the tracks you already have in Rekordbox. Your library is only "
+                   "read, never changed.", classes="wizard-note rkb-explain"),
+            StackedCheckList(Selection("Send new downloads to my Rekordbox playlists", "send",
+                                       self.state.send_to_rekordbox),
+                             id="rkb-send", classes="rkb-box"),
+            Static("Each download goes into a Rekordbox playlist named like its YouTube playlist. Skud "
+                   "backs up your library first and only writes while Rekordbox is closed. You can change "
+                   "this later in Settings.", classes="wizard-note rkb-explain rkb-last"),
         ]
         if not has_support:
             widgets.append(Static("[yellow]Rekordbox support (pyrekordbox) could not be loaded.[/yellow] "
                                   "Reinstall Skud: uv tool install --force git+https://github.com/moogrocker/skud", classes="wizard-note"))
-        return widgets, "[cyan]Space[/]  Check        [cyan]Enter[/]  Continue        [cyan]Esc[/]  Back"
+        return widgets, ("[cyan]Space[/]  Check      [cyan]↓[/]  Next option      "
+                         "[cyan]Enter[/]  Continue      [cyan]Esc[/]  Back")
 
     def _step_check(self):
         apply_state(self.state)
@@ -293,14 +302,6 @@ class WizardScreen(Screen[WizardResult]):
 
     async def on_check_list_submitted(self, event: CheckList.Submitted) -> None:
         await self.action_next()
-
-    def _show_playlist_field(self, show: bool) -> None:
-        self.query_one("#rkb-playlist", Input).display = show
-        self.query_one("#rkb-label", Static).display = show
-
-    def on_selection_list_selected_changed(self, event: SelectionList.SelectedChanged) -> None:
-        if event.selection_list.id == "rekordbox-list":
-            self._show_playlist_field("send" in event.selection_list.selected)
 
     # ── leaving each step: validate and store ────────────────────────────────
 
@@ -358,11 +359,8 @@ class WizardScreen(Screen[WizardResult]):
         await self._advance()
 
     async def _leave_rekordbox(self) -> bool:
-        picked = set(self.query_one("#rekordbox-list", CheckList).selected)
-        self.state.skip_owned = "skip" in picked
-        self.state.send_to_rekordbox = "send" in picked
-        name = self.query_one("#rkb-playlist", Input).value.strip()
-        self.state.rekordbox_playlist = name or DEFAULT_REKORDBOX_PLAYLIST
+        self.state.skip_owned = "skip" in self.query_one("#rkb-skip", CheckList).selected
+        self.state.send_to_rekordbox = "send" in self.query_one("#rkb-send", CheckList).selected
         return True
 
     async def _leave_check(self) -> bool:

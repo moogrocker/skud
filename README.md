@@ -31,8 +31,10 @@ the new tracks as 320 kbps MP3, and skips what you already own in Rekordbox.
 |---|---|
 | <img src="docs/images/setup-welcome.svg" alt="First-run setup"> | <img src="docs/images/choose-playlists.svg" alt="Choosing which playlists to track"> |
 | The first-run setup. | Choosing which of your playlists to track. |
-| <img src="docs/images/review.svg" alt="Reviewing uncertain Rekordbox matches"> | <img src="docs/images/help.svg" alt="The key bindings"> |
-| Reviewing uncertain Rekordbox matches. | All the keys (`?` in the app). |
+| <img src="docs/images/review.svg" alt="Reviewing uncertain Rekordbox matches"> | <img src="docs/images/rekordbox-menu.svg" alt="The Rekordbox menu"> |
+| Reviewing uncertain Rekordbox matches. | The Rekordbox menu (`r`): skip what you own, review, send to playlists. |
+| <img src="docs/images/help.svg" alt="The key bindings"> | |
+| All the keys (`?` in the app, or Settings). | |
 
 <p align="center">
   <img src="docs/images/settings.svg" alt="The settings: skip owned tracks, send downloads to Rekordbox playlists" width="700"><br>
@@ -120,11 +122,12 @@ connect (and any time later with `p` in the app, or `skud playlists`), a checkli
 ## Rekordbox
 
 Optional (Skud works without a Rekordbox library). Point Skud at your library (`skud setup` finds it on most
-machines) and it will:
+machines) and it will, after your first sync, offer to compare your new tracks with it, once. Later, `r`
+then *Skip what I already own* does it. It will:
 
 - mark a track **already in Rekordbox** when its file is in your library (files downloaded by
   Skud are named `title [videoID].mp3`, so this match is exact);
-- suggest matches by artist and title for you to confirm (press `v` in the app). Remixes, edits
+- suggest matches by artist and title for you to confirm (`r`, then *Review uncertain matches*). Remixes, edits
   and "Part 2" are told apart from the original;
 - only **read** your library for all of this. It never writes to it unless you turn on
   `to-rekordbox` below.
@@ -145,7 +148,8 @@ tracks go:
 - **one common playlist only**: type a name, or *Choose…* one that already exists in your library;
 - **both**.
 
-Press `R` in the app: it shows what would be added and waits for `W`. Or from the terminal:
+Press `r` in the app and choose *Send downloads to my Rekordbox playlists* (or `R`): it shows what
+would be added and waits for `W`. Or from the terminal:
 
 ```bash
 skud to-rekordbox            # show what would be added (writes nothing)
@@ -185,12 +189,15 @@ Details, what changes in your library, and how to restore: [docs/rekordbox-write
 | `skud doctor` | Check the whole setup |
 | `skud self-update` | Upgrade yt-dlp (YouTube changes often) |
 
-In the full-screen app: `↑ ↓` move, `→` / `←` switch between tracks and playlists, `a` add a
-public playlist, `g` connect (or disconnect) your Google account, `p` choose which playlists to track, `x` stop tracking the current one, `y` sync,
-`space` select, `d` download selected, `D` download all new (it asks first), `r` check against
-Rekordbox, `v` review matches, `R` send the downloads to Rekordbox playlists (it shows the plan and
-waits for `W`), `s` settings (Rekordbox options), `f` show only new tracks, `/` search, `o` open the
-music folder, `l` download log, `?` help.
+In the full-screen app, the footer shows the five keys you need most: `a` add a public playlist,
+`y` sync, `d` download, `r` Rekordbox (one menu: skip what you already own, review matches, send
+your downloads to Rekordbox playlists) and `s` settings. **Settings** also holds the rest: your Google
+account, which playlists to track, the keyboard shortcuts, the download log and the music folder.
+
+The other keys still work: `?` help, `g` Google account, `p` choose playlists, `x` stop tracking
+the current one, `D` download all new (it asks first), `space` select, `f` show only new tracks,
+`/` search, `v` review matches, `R` send to Rekordbox (it shows the plan and waits for `W`),
+`o` open the music folder, `l` download log, `↑ ↓` move and `→` / `←` switch between tracks and playlists.
 
 ## Using a coding agent
 

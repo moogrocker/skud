@@ -57,6 +57,12 @@ def build_library() -> None:
                                     duration_s=300 + i * 17)
             with db.conn_ctx() as conn:
                 conn.execute("UPDATE tracks SET state=? WHERE id=?", (state, track.id))
+    # a Rekordbox library to point at (an empty file: the demo never reads it), so the menu is complete
+    from skud import settings
+    library = ROOT / "rekordbox" / "master.db"
+    library.parent.mkdir(exist_ok=True)
+    library.write_text("")
+    settings.update_user_config({"rekordbox_db_path": library, "rekordbox_send": True})
     # two Rekordbox matches waiting for a human
     review = [t for t in db.get_new_tracks_for_rkb() if "Paper Moons" in t.title or "Slow Dancer" in t.title]
     db.save_rkb_results([], [(review[0].id, "Nina Vale", "Paper Moons (Original Mix)", 96.0),

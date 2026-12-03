@@ -224,7 +224,8 @@ async def test_the_settings_fit_an_80x24_terminal_and_the_hint_stays_visible(lib
         dialog = screen.query_one("#settings-dialog")
         assert dialog.region.right <= 80 and dialog.region.bottom <= 24
         hint = screen.query_one("#set-hint")
-        assert hint.region.bottom <= 24 and hint.region.height >= 1
+        assert hint.region.height >= 1 and dialog.content_region.contains_region(hint.region), \
+            f"the hint {hint.region} is outside the dialog's content {dialog.content_region}"
 
 
 async def test_the_key_s_is_in_the_help():

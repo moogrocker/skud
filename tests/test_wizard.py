@@ -78,7 +78,9 @@ def test_apply_state_enables_to_rekordbox_with_the_chosen_name(tmp_path):
     state = wz.WizardState(download_root=tmp_path, rekordbox_db=tmp_path / "master.db",
                            skip_owned=False, send_to_rekordbox=True, rekordbox_playlist="  yt-downloads ")
     wz.apply_state(state)
-    assert settings.read_user_config()["rekordbox_playlist"] == "yt-downloads"
+    saved = settings.read_user_config()
+    assert saved["rekordbox_playlist"] == "yt-downloads" and saved["rekordbox_send"] is True
+    assert saved["rekordbox_mode"] == "per_playlist" and saved["rekordbox_check"] is False
 
 
 def test_apply_state_can_turn_to_rekordbox_off(tmp_path):
@@ -279,7 +281,7 @@ async def test_not_connected_after_google_lets_the_user_move_on(monkeypatch):
         assert screen.step == "check"
 
 
-async def test_rekordbox_step_appears_only_with_a_library_and_saves_the_choice(rekordbox_library):
+async def test_rekordbox_step_has_two_separate_options_and_saves_the_choice(rekordbox_library):
     app = SkudApp(wizard=True)
     async with app.run_test(size=(120, 45)) as pilot:
         screen = await open_wizard(app, pilot)
@@ -287,15 +289,64 @@ async def test_rekordbox_step_appears_only_with_a_library_and_saves_the_choice(r
         await pilot.press("enter", "enter", "space", "enter")         # uncheck "public" -> next is rekordbox
         await settle(pilot)
         assert screen.step == "rekordbox"
-        assert not screen.query_one("#rkb-playlist", Input).display   # name field hidden until asked
-        await pilot.press("down", "space")                            # check "add new downloads"
+        skip, send = screen.query_one("#rkb-skip", CheckList), screen.query_one("#rkb-send", CheckList)
+        assert skip is not send                                       # two boxes, each its own choice
+        assert list(skip.selected) == ["skip"] and list(send.selected) == []
+        assert skip.option_count == 1 and send.option_count == 1
+        assert "backs up" in text_of(app) and "Settings" in text_of(app)           # what "send" does is explained
+        assert "Playlist name" not in text_of(app)                               # no name to type any more
+        await pilot.press("down")                                                # to the second box
+        assert send.has_focus
+        await pilot.press("space")                                               # check "send"
         await settle(pilot)
-        assert screen.query_one("#rkb-playlist", Input).display
-        screen.query_one("#rkb-playlist", Input).value = ""           # empty -> the default name
-        await pilot.press("enter")
+        assert list(send.selected) == ["send"] and list(skip.selected) == ["skip"]
+        await pilot.press("enter")                                               # Enter continues
         await settle(pilot)
         saved = settings.read_user_config()
-        assert saved["rekordbox_playlist"] == "skud" and saved["rekordbox_db_path"] == str(rekordbox_library)
+        assert saved["rekordbox_db_path"] == str(rekordbox_library)
+        assert (saved["rekordbox_send"], saved["rekordbox_mode"], saved["rekordbox_check"]) == (True, "per_playlist", True)
+
+
+async def test_unticking_skip_is_saved(rekordbox_library):
+    app = SkudApp(wizard=True)
+    async with app.run_test(size=(120, 45)) as pilot:
+        screen = await open_wizard(app, pilot)
+        await pilot.press("enter", "enter", "space", "enter")
+        await settle(pilot)
+        await pilot.press("space")                                    # uncheck "skip" (the first box has focus)
+        await pilot.press("down", "space")                            # check "send"
+        await settle(pilot)
+        assert list(screen.query_one("#rkb-skip", CheckList).selected) == []
+        await pilot.press("enter")
+        await settle(pilot)
+    cfg = get_config()
+    assert cfg.rekordbox_check is False and cfg.rekordbox_send is True
+
+
+async def test_the_arrow_keys_move_between_the_two_options(rekordbox_library):
+    app = SkudApp(wizard=True)
+    async with app.run_test(size=(120, 45)) as pilot:
+        screen = await open_wizard(app, pilot)
+        await pilot.press("enter", "enter", "space", "enter")
+        await settle(pilot)
+        assert screen.query_one("#rkb-skip", CheckList).has_focus
+        await pilot.press("down")
+        assert screen.query_one("#rkb-send", CheckList).has_focus
+        await pilot.press("up")
+        assert screen.query_one("#rkb-skip", CheckList).has_focus
+
+
+async def test_the_rekordbox_step_fits_80x24(rekordbox_library):
+    app = SkudApp(wizard=True)
+    async with app.run_test(size=(80, 24)) as pilot:
+        screen = await open_wizard(app, pilot)
+        await pilot.press("enter", "enter", "space", "enter")
+        await settle(pilot)
+        box = screen.query_one("#wizard")
+        assert box.region.right <= 80 and box.region.bottom <= 24
+        hint = screen.query_one("#wizard-hint")
+        assert hint.region.height >= 1 and box.content_region.contains_region(hint.region), \
+            f"{hint.region} / {box.content_region}"
 
 
 async def test_without_a_rekordbox_library_the_step_is_absent():

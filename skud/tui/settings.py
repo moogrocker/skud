@@ -22,6 +22,18 @@ from ..platform import find_rekordbox_db
 from ..setup_wizard import DEFAULT_REKORDBOX_PLAYLIST
 
 ORDER_NOTE = "New tracks go at the end of each playlist; nothing already there is moved or removed."
+# What the footer no longer shows: one button each, opening the same screen as the key.
+SHORTCUT_BUTTONS = (
+    ("set-google", "Google account…"),
+    ("set-playlists", "Choose which playlists to track…"),
+    ("set-help", "Keyboard shortcuts"),
+    ("set-log", "Download log"),
+    ("set-folder", "Open the music folder"),
+)
+SHORTCUT_ACTIONS = {
+    "set-google": "show_google", "set-playlists": "choose_playlists",
+    "set-help": "show_help", "set-log": "show_logs", "set-folder": "open_folder",
+}
 MODES = (
     ("per_playlist", "A Rekordbox playlist per YouTube playlist (same name)"),
     ("common", "One common playlist only"),
@@ -113,8 +125,15 @@ class SettingsScreen(ModalScreen[bool]):
         cfg = get_config()
         library = cfg.rekordbox_db_path or find_rekordbox_db()
         with Container(id="settings-dialog"):
-            yield Label("Settings: Rekordbox", id="settings-title")
+            yield Label("Settings", id="settings-title")
             with VerticalScroll(id="settings-body"):
+                yield Label("Account and playlists", classes="set-section")
+                for ident, label in SHORTCUT_BUTTONS:
+                    with Horizontal(classes="set-shortcut"):
+                        yield Button(label, id=ident)
+                        if ident == "set-google":
+                            yield Static("", id="set-google-status")
+                yield Label("Rekordbox", classes="set-section")
                 yield Checkbox("Skip tracks I already own in Rekordbox", cfg.rekordbox_check, id="set-check")
                 yield Checkbox("Send downloads to Rekordbox playlists", cfg.rekordbox_send, id="set-send")
                 with RadioSet(id="set-mode"):
@@ -136,7 +155,16 @@ class SettingsScreen(ModalScreen[bool]):
     def on_mount(self) -> None:
         self._sync_enabled()
         self._read_library()
-        self.query_one("#set-send", Checkbox).focus()
+        self._show_google_status()
+        self.query_one("#set-google", Button).focus()
+
+    def on_screen_resume(self) -> None:
+        self._show_google_status()                     # back from the Google screen
+
+    def _show_google_status(self) -> None:
+        from .. import auth
+        self.query_one("#set-google-status", Static).update(
+            "[green]connected[/green]" if auth.is_connected() else "[dim]not connected[/dim]")
 
     # ── what is on, what is relevant ──────────────────────────────────────────
 
@@ -222,6 +250,9 @@ class SettingsScreen(ModalScreen[bool]):
     # ── choose / save ─────────────────────────────────────────────────────────
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id in SHORTCUT_ACTIONS:
+            self.app.run_main_action(SHORTCUT_ACTIONS[event.button.id])
+            return
         if event.button.id != "set-choose":
             return
         if self._read_error:

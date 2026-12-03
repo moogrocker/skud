@@ -73,7 +73,8 @@ async def app_shots() -> None:
         await settle(pilot)
 
         # the settings screen and the Rekordbox send plan, with an invented Rekordbox library
-        library = ROOT / "master.db"
+        library = ROOT / "rekordbox" / "master.db"
+        library.parent.mkdir(exist_ok=True)
         library.write_text("")
         settings.update_user_config({"rekordbox_db_path": library, "rekordbox_send": True,
                                      "rekordbox_mode": "per_playlist", "rekordbox_playlist": "yt-downloads"})
@@ -82,6 +83,11 @@ async def app_shots() -> None:
             rw.PlaylistInfo("Deep House Sundays", "Sets / Deep House Sundays", "playlist", size=12),
             rw.PlaylistInfo("yt-downloads", "yt-downloads", "playlist", size=40),
         ]
+        await pilot.press("r")                              # the Rekordbox menu
+        await settle(pilot)
+        save(app, "rekordbox-menu")
+        await pilot.press("escape")
+        await settle(pilot)
         await pilot.press("s")
         await app.workers.wait_for_complete()
         await settle(pilot)

@@ -105,7 +105,7 @@ def footer_keys(app) -> list[str]:
     ]
 
 
-async def test_main_screen_fits_80x24_and_help_stays_in_the_footer():
+async def test_main_screen_fits_80x24_and_the_footer_shows_the_essentials():
     db.upsert_playlist("PLa", "Alpha")
     for i in range(30):
         db.insert_track("PLa", f"vid{i:08d}x"[:11], f"Artist - Song {i}", "Chan", i)
@@ -113,7 +113,9 @@ async def test_main_screen_fits_80x24_and_help_stays_in_the_footer():
     async with app.run_test(size=NARROW) as pilot:
         await settle(pilot)
         assert off_screen(app) == []
-        assert "question_mark" in footer_keys(app), "the Help key must show at 80 columns"
+        shown = footer_keys(app)
+        assert {"a", "y", "d", "r", "s"} <= set(shown), f"the essential keys must show at 80 columns: {shown}"
+        assert len(shown) <= 7, "the footer is kept short on purpose"
         for key, screen_cls in (("question_mark", screens.HelpScreen), ("escape", None),
                                 ("a", screens.AddPlaylistScreen), ("escape", None),
                                 ("D", screens.ConfirmScreen)):

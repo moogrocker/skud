@@ -135,6 +135,11 @@ class SkudApp(App):
 
     # ── Download worker ───────────────────────────────────────────────────────
 
+    def run_main_action(self, name: str) -> None:
+        """Run an action of the main screen (a shortcut) from another screen, such as the settings."""
+        if self._main_screen is not None:
+            getattr(self._main_screen, f"action_{name}")()
+
     def action_download(self, track_ids: list[int]) -> None:
         for tid in track_ids:
             self.run_worker(

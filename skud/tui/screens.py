@@ -79,24 +79,26 @@ class TrackTable(DataTable):
 # ── Main screen ────────────────────────────────────────────────────────────────
 
 class MainScreen(Screen):
+    # Only the essentials show in the footer; the other keys work the same and are listed in the help
+    # (Settings > Keyboard shortcuts).
     BINDINGS = [
-        Binding("?",     "show_help",         "Help"),
         Binding("a",     "add_playlist",      "Add"),
-        Binding("p",     "choose_playlists",  "Playlists"),
         Binding("y",     "sync_all",          "Sync"),
         Binding("d",     "download_selected", "Download"),
-        Binding("D",     "download_all_new",  "All"),
-        Binding("x",     "untrack_playlist",  "Untrack"),
-        Binding("r",     "rkb_sync",          "Check"),
-        Binding("v",     "show_rkb_review",   "Review"),
-        Binding("R",     "send_to_rekordbox", "Send"),
-        Binding("g",     "show_google",       "Google"),
+        Binding("r",     "rekordbox_menu",    "Rekordbox"),
         Binding("s",     "show_settings",     "Settings"),
+        Binding("?",     "show_help",         "Help", show=False),
+        Binding("g",     "show_google",       "Google", show=False),
+        Binding("p",     "choose_playlists",  "Playlists", show=False),
+        Binding("D",     "download_all_new",  "Download all", show=False),
+        Binding("x",     "untrack_playlist",  "Untrack", show=False),
+        Binding("v",     "show_rkb_review",   "Review", show=False),
+        Binding("R",     "send_to_rekordbox", "Send", show=False),
         Binding("left",  "focus_playlists",   "Playlists", show=False),
         Binding("right", "focus_tracks",      "Tracks",    show=False),
         Binding("space", "toggle_select",     "Select",    show=False),
-        Binding("f",     "cycle_filter",      "New"),
-        Binding("/",     "focus_search",      "Search"),
+        Binding("f",     "cycle_filter",      "New only",  show=False),
+        Binding("/",     "focus_search",      "Search",    show=False),
         Binding("escape","blur_search",       "Clear search", show=False),
         Binding("o",     "open_folder",       "Folder", show=False),
         Binding("l",     "show_logs",         "Logs", show=False),
@@ -304,6 +306,30 @@ class MainScreen(Screen):
             f"Sync done. {total_new} new track(s) found.",
             severity="information",
         )
+        self._offer_first_rekordbox_check()
+
+    def _offer_first_rekordbox_check(self) -> None:
+        """After the first sync, once: offer to compare the new tracks with the Rekordbox library
+        (otherwise they all show as NEW, even those the user already owns)."""
+        from .. import settings
+        from ..config import get_config
+        cfg = get_config()
+        if (settings.read_user_config().get("rekordbox_first_check_offered")
+                or not cfg.rekordbox_check or self._rkb_running
+                or not (cfg.rekordbox_db_path and cfg.rekordbox_db_path.is_file())):
+            return
+        count = len(db.get_new_tracks_for_rkb())
+        if not count:
+            return
+        settings.update_user_config({"rekordbox_first_check_offered": True})   # asked once, whatever the answer
+
+        def _answer(yes: bool) -> None:
+            if yes:
+                self.action_rkb_sync()
+        self.app.push_screen(ConfirmScreen(
+            f"Skud found {count} new track(s). Compare them with your Rekordbox library now, so the "
+            "ones you already own are marked and not downloaded again? "
+            "You can do it later from the Rekordbox menu (key r)."), callback=_answer)
 
     # ── Status bar ────────────────────────────────────────────────────────────
 
@@ -524,6 +550,18 @@ class MainScreen(Screen):
             parts.append("no matches found")
         self.app.notify(f"RKB sync: {', '.join(parts)}.", severity="information")
 
+    def action_rekordbox_menu(self) -> None:
+        from .rekordbox_menu import CHECK, REVIEW, SEND, RekordboxMenuScreen
+
+        def _chosen(choice: str | None) -> None:
+            if choice == CHECK:
+                self.action_rkb_sync()
+            elif choice == REVIEW:
+                self.action_show_rkb_review()
+            elif choice == SEND:
+                self.action_send_to_rekordbox()
+        self.app.push_screen(RekordboxMenuScreen(), callback=_chosen)
+
     def action_rkb_sync(self) -> None:
         self._rkb_running = True
         self._start_spinner()
@@ -620,19 +658,19 @@ class HelpScreen(ModalScreen):
             yield Static(
                 "  [cyan]↑ ↓[/]     Move            [cyan]→[/]  Tracks     [cyan]←[/]  Playlists\n"
                 "  [cyan]a[/]       Add a public playlist (paste its URL)\n"
-                "  [cyan]p[/]       Choose which playlists to track (checklist)\n"
-                "  [cyan]x[/]       Stop tracking the current playlist\n"
                 "  [cyan]y[/]       Sync all playlists\n"
                 "  [cyan]d[/]       Download the selected (or current) track(s)\n"
                 "  [cyan]D[/]       Download ALL new tracks of the playlist (asks first)\n"
                 "  [cyan]space[/]   Select / unselect the current track\n"
                 "  [cyan]f[/]       Show only NEW tracks (toggle)\n"
                 "  [cyan]/[/]       Search by title or artist\n"
-                "  [cyan]r[/]       Check NEW tracks against your Rekordbox library\n"
-                "  [cyan]R[/]       Send downloaded tracks to Rekordbox playlists (shows the plan first)\n"
-                "  [cyan]v[/]       Review uncertain Rekordbox matches\n"
-                "  [cyan]g[/]       Google account (connect to read your own playlists, or disconnect)\n"
-                "  [cyan]s[/]       Settings (Rekordbox: skip owned tracks, send to playlists)\n"
+                "  [cyan]r[/]       Rekordbox: skip what you own, review matches, send to playlists\n"
+                "  [cyan]v[/]       Review uncertain Rekordbox matches (also in the r menu)\n"
+                "  [cyan]R[/]       Send downloads to Rekordbox playlists (also in the r menu)\n"
+                "  [cyan]s[/]       Settings: Google account, playlists, Rekordbox, shortcuts, log\n"
+                "  [cyan]g[/]       Google account (also in Settings)\n"
+                "  [cyan]p[/]       Choose which playlists to track (also in Settings)\n"
+                "  [cyan]x[/]       Stop tracking the current playlist\n"
                 "  [cyan]o[/]       Open the music folder\n"
                 "  [cyan]l[/]       Download log\n"
                 "  [cyan]?[/]       This help\n"

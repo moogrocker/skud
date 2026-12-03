@@ -225,8 +225,7 @@ SettingsScreen, RekordboxPlaylistPicker {
 #settings-dialog {
     width: 90%;
     max-width: 100;
-    height: auto;
-    max-height: 100%;
+    height: 90%;
     border: double $primary;
     background: $surface;
     padding: 0 2;
@@ -239,8 +238,7 @@ SettingsScreen, RekordboxPlaylistPicker {
 }
 
 #settings-body {
-    height: auto;
-    max-height: 18;
+    height: 1fr;
 }
 
 #settings-dialog Checkbox, #settings-dialog RadioSet {
@@ -288,6 +286,32 @@ SettingsScreen, RekordboxPlaylistPicker {
 #set-choose:disabled {
     background: $boost;
     color: $text-muted;
+}
+
+.set-section {
+    text-style: bold;
+    color: $accent;
+    margin-top: 1;
+}
+
+.set-shortcut {
+    height: 1;
+}
+
+.set-shortcut Button {
+    border: none;
+    height: 1;
+    min-width: 36;
+    width: auto;
+    padding: 0 1;
+    content-align: left middle;
+    text-align: left;
+    background: $primary-darken-2;
+}
+
+#set-google-status {
+    width: auto;
+    padding-left: 2;
 }
 
 #set-warning {
@@ -436,6 +460,45 @@ GoogleSetupScreen {
     color: $text-muted;
 }
 
+/* ── Rekordbox menu ────────────────────────────────────────────────────────── */
+RekordboxMenuScreen {
+    align: center middle;
+}
+
+#rkbmenu-dialog {
+    width: 90%;
+    max-width: 100;
+    height: auto;
+    max-height: 100%;
+    border: double $warning;
+    background: $surface;
+    padding: 0 2;
+}
+
+#rkbmenu-title {
+    text-style: bold;
+    color: $warning;
+}
+
+#rkbmenu-library {
+    height: auto;
+    margin-bottom: 1;
+    color: $text-muted;
+}
+
+#rkbmenu-options {
+    height: auto;
+    max-height: 12;
+    border: none;
+    padding: 0;
+    background: transparent;
+}
+
+#rkbmenu-hint {
+    margin-top: 1;
+    color: $text-muted;
+}
+
 /* ── Playlist chooser ──────────────────────────────────────────────────────── */
 PlaylistChooserScreen {
     align: center middle;
@@ -524,6 +587,22 @@ WizardScreen {
 
 .wizard-text {
     height: auto;
+}
+
+.rkb-box {
+    height: 1;
+    border: none;
+    padding: 0;
+    background: transparent;
+}
+
+.rkb-explain {
+    margin-left: 4;
+    margin-bottom: 1;
+}
+
+.rkb-last {
+    margin-bottom: 0;
 }
 
 #wizard-error {

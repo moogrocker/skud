@@ -44,8 +44,12 @@ Sleep 2000ms
 Type "f"
 Sleep 1200ms
 
-# the uncertain Rekordbox matches
-Type "v"
+# the Rekordbox menu, then the uncertain matches
+Type "r"
+Sleep 2000ms
+Down
+Sleep 800ms
+Enter
 Sleep 2500ms
 Type "m"
 Sleep 1800ms

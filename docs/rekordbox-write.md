@@ -32,7 +32,7 @@ What the screen tells you, so nothing fails by surprise:
 
 ## Sending from the app (key R)
 
-`R` reads your library (from a copy), shows the plan (which playlists, which tracks, what is
+`R` (or `r`, then *Send downloads to my Rekordbox playlists*) reads your library (from a copy), shows the plan (which playlists, which tracks, what is
 skipped) and stops there. Nothing is written until you press `W`. It says why writing is not
 possible instead of failing: Rekordbox is open, or its version was not tested. After writing it
 shows the backup folder and how to undo. The same plan is what `skud to-rekordbox` prints.
