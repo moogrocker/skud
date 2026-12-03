@@ -4,9 +4,11 @@ skud reads your YouTube playlists through the YouTube Data API. For that, you cr
 **your own** free Google Cloud project (about 10 minutes, once). It is your project, used
 only by you, on your computer: no credit card, nothing is sent to anyone else.
 
-The quickest path is the guided command, which prints these steps with direct links and
-saves the credentials for you (the visual `skud setup` offers it too: at its Google step it leaves the app for the
-terminal, runs this same flow, then returns to the app):
+The quickest path is the app itself: the Google step of the first-run setup, or the `g` key any time,
+shows these steps with clickable links, takes the JSON file you downloaded (drag it into the window)
+and signs you in. If the browser is on another device, or nothing comes back after 2 minutes, paste
+the address the browser ended on into the field the screen shows. Without the app (SSH, scripts) the
+same flow runs in plain text:
 
 ```
 skud setup --google

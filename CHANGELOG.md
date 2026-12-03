@@ -46,6 +46,9 @@ First public version.
 - `rekordbox_send` is the on/off switch of sending to Rekordbox; a config with only
   `rekordbox_playlist` still means "on, to that playlist". New `rekordbox_mode` and
   `rekordbox_check` settings.
+- The Google step of the setup no longer leaves the app: steps with clickable links, the JSON file
+  (drag it in), and the sign-in, all on screen. The `g` key does the same later, and disconnects
+  (revokes the access). `skud setup --google` and `skud login` remain for terminals without the app.
 - The Google setup guide covers what a first run really involves: the project selected in the
   console, the consent form, the home page and privacy policy links needed before publishing, the
   "unverified app" warning at login, and dragging the JSON file into the terminal.

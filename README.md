@@ -93,7 +93,10 @@ choice (see the [yt-dlp documentation](https://github.com/yt-dlp/yt-dlp)).
 
 Public and unlisted playlists work as they are. To sync playlists from your own account, Skud
 uses the YouTube Data API through **your own** Google Cloud project, so nothing is shared with
-anyone else. `skud setup --google` walks you through it, or see [docs/google-setup.md](docs/google-setup.md).
+anyone else. The app walks you through it on screen, in the first-run setup or any time with the
+`g` key: the steps with links, the file Google lets you download (drag it into the window), then
+the sign-in in your browser. Without the app (over SSH, in a script), `skud setup --google` and
+`skud login` do the same in plain text. More in [docs/google-setup.md](docs/google-setup.md).
 
 ```bash
 skud login       # connect
@@ -183,7 +186,7 @@ Details, what changes in your library, and how to restore: [docs/rekordbox-write
 | `skud self-update` | Upgrade yt-dlp (YouTube changes often) |
 
 In the full-screen app: `↑ ↓` move, `→` / `←` switch between tracks and playlists, `a` add a
-public playlist, `p` choose which playlists to track, `x` stop tracking the current one, `y` sync,
+public playlist, `g` connect (or disconnect) your Google account, `p` choose which playlists to track, `x` stop tracking the current one, `y` sync,
 `space` select, `d` download selected, `D` download all new (it asks first), `r` check against
 Rekordbox, `v` review matches, `R` send the downloads to Rekordbox playlists (it shows the plan and
 waits for `W`), `s` settings (Rekordbox options), `f` show only new tracks, `/` search, `o` open the

@@ -13,7 +13,7 @@ from typing import Optional
 
 from rich.markup import escape
 from rich.text import Text
-from textual.app import App, ComposeResult, SuspendNotSupported
+from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container
 from textual.screen import Screen
@@ -27,6 +27,7 @@ from ..logo import big_logo, wordmark
 from ..platform import find_rekordbox_db
 from ..setup_wizard import DEFAULT_REKORDBOX_PLAYLIST
 from .chooser import PlaylistChooserScreen
+from .google import GoogleSetupScreen
 from .widgets import CheckList
 
 
@@ -208,12 +209,12 @@ class WizardScreen(Screen[WizardResult]):
             Label("Connect your YouTube account", classes="wizard-question"),
             Static(
                 "To read your own playlists, Skud uses a free Google project that belongs to you.\n\n"
-                "When you continue, Skud steps out to the terminal for a few minutes: it prints the "
-                "steps (with links), asks for the file you download, and opens your browser to sign in. "
-                "You come back here afterwards to choose which playlists to track.",
+                "The next screens walk you through it, with links (about 10 minutes, once): you create "
+                "the project, give Skud the file Google lets you download, then sign in in your "
+                "browser. Afterwards you choose which playlists to track.",
                 classes="wizard-text",
             ),
-        ], "[cyan]Enter[/]  Continue to Google        [cyan]Esc[/]  Back (to uncheck it)"
+        ], "[cyan]Enter[/]  Connect Google        [cyan]Esc[/]  Back (to uncheck it)"
 
     def _step_rekordbox(self):
         has_support = True
@@ -336,26 +337,19 @@ class WizardScreen(Screen[WizardResult]):
     async def _leave_google(self) -> bool:
         if self._google_tried and not auth.is_connected():
             return True                            # tried, not connected: let the user move on
+        if auth.is_connected():                    # already signed in: straight to the choice of playlists
+            self.app.push_screen(PlaylistChooserScreen(), callback=self._chooser_done)
+            return False
         self._google_tried = True
-        try:
-            self._run_google_in_terminal()
-        except UserFacingError as e:
-            self._set_error(str(e))
-            return False
-        if not auth.is_connected():
-            self._set_error("Not connected yet. Press Enter to continue anyway; "
-                            "you can run `skud setup --google` later.")
-            return False
-        self.app.push_screen(PlaylistChooserScreen(), callback=self._chooser_done)
-        return False                               # the chooser moves on when it closes
+        self.app.push_screen(GoogleSetupScreen(), callback=self._google_done)
+        return False                               # the next screen moves on when it closes
 
-    def _run_google_in_terminal(self) -> None:
-        from ..setup_wizard import run_google_setup
-        try:
-            with self.app.suspend():
-                run_google_setup()
-        except SuspendNotSupported:               # e.g. when driven by tests
-            run_google_setup()
+    def _google_done(self, connected: bool | None) -> None:
+        if connected and auth.is_connected():
+            self.app.push_screen(PlaylistChooserScreen(), callback=self._chooser_done)
+            return
+        self._set_error("Not connected yet. Press Enter to continue anyway; "
+                        "you can connect later with the g key in the app.")
 
     async def _chooser_done(self, choice: playlists.Choice | None) -> None:
         if choice is not None:

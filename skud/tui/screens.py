@@ -61,8 +61,7 @@ EMPTY_HINT = (
     "  No playlist yet.\n\n"
     "  [cyan]a[/]  Add a public playlist by its URL. Public and unlisted "
     "playlists need no account.\n\n"
-    "  To sync your own playlists, quit and run [cyan]skud setup --google[/], "
-    "then come back and press [cyan]y[/].\n"
+    "  To sync your own playlists, press [cyan]g[/] to connect your Google account.\n"
 )
 
 
@@ -91,6 +90,7 @@ class MainScreen(Screen):
         Binding("r",     "rkb_sync",          "Check"),
         Binding("v",     "show_rkb_review",   "Review"),
         Binding("R",     "send_to_rekordbox", "Send"),
+        Binding("g",     "show_google",       "Google"),
         Binding("s",     "show_settings",     "Settings"),
         Binding("left",  "focus_playlists",   "Playlists", show=False),
         Binding("right", "focus_tracks",      "Tracks",    show=False),
@@ -557,6 +557,16 @@ class MainScreen(Screen):
     def _refresh_after_send(self, done) -> None:
         self._update_status()
 
+    def action_show_google(self) -> None:
+        from .google import GoogleSetupScreen
+        self.app.push_screen(GoogleSetupScreen(), callback=self._google_closed)
+
+    def _google_closed(self, connected: bool | None) -> None:
+        self._refresh_playlists()
+        self._update_status()
+        if connected and not any(p.source == "youtube" for p in db.get_all_playlists()):
+            self.action_choose_playlists()      # just connected: choose which playlists to track
+
     def action_show_settings(self) -> None:
         from .settings import SettingsScreen
         self.app.push_screen(SettingsScreen(), callback=self._settings_closed)
@@ -621,6 +631,7 @@ class HelpScreen(ModalScreen):
                 "  [cyan]r[/]       Check NEW tracks against your Rekordbox library\n"
                 "  [cyan]R[/]       Send downloaded tracks to Rekordbox playlists (shows the plan first)\n"
                 "  [cyan]v[/]       Review uncertain Rekordbox matches\n"
+                "  [cyan]g[/]       Google account (connect to read your own playlists, or disconnect)\n"
                 "  [cyan]s[/]       Settings (Rekordbox: skip owned tracks, send to playlists)\n"
                 "  [cyan]o[/]       Open the music folder\n"
                 "  [cyan]l[/]       Download log\n"

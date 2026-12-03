@@ -368,6 +368,74 @@ SendToRekordboxScreen {
     color: $text-muted;
 }
 
+/* ── Google account ────────────────────────────────────────────────────────── */
+GoogleSetupScreen {
+    align: center middle;
+}
+
+#google-dialog {
+    width: 92%;
+    max-width: 110;
+    height: 90%;
+    border: double $primary;
+    background: $surface;
+    padding: 0 2;
+}
+
+#g-title {
+    text-style: bold;
+    color: $accent;
+    margin-bottom: 1;
+}
+
+#g-create, #g-file, #g-connect, #g-account {
+    height: 1fr;
+}
+
+#g-connect > Static, #g-create > Static {
+    height: auto;
+}
+
+#g-file Input, #g-connect Input {
+    margin-top: 1;
+}
+
+#g-manual {
+    height: auto;
+}
+
+#g-url, #g-paste-label {
+    margin-top: 1;
+    height: auto;
+}
+
+#g-paste {
+    border: none;
+    height: 1;
+    padding: 0 1;
+    margin-top: 0;
+    background: $boost;
+}
+
+#g-paste:focus {
+    background: $primary-darken-2;
+}
+
+#g-connect-text, #g-file-text, #g-account-text {
+    height: auto;
+}
+
+#g-status {
+    height: auto;
+    margin-top: 1;
+}
+
+#g-hint {
+    height: auto;
+    margin-top: 1;
+    color: $text-muted;
+}
+
 /* ── Playlist chooser ──────────────────────────────────────────────────────── */
 PlaylistChooserScreen {
     align: center middle;

@@ -11,10 +11,13 @@ The user token lives in the data dir, readable by the owner only.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import re
+import threading
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -205,6 +208,82 @@ def login(*, manual: bool = False, open_browser: bool = True) -> Credentials:
     creds = flow.credentials
     _save_token(creds)
     return creds
+
+
+class LoginTimedOut(Exception):
+    """No answer from the browser in time (it may be on another machine): the user can paste
+    the address it ended on instead."""
+
+
+class LoginCancelled(Exception):
+    """The user gave up; a late answer from the browser is ignored and no token is stored."""
+
+
+class LoginSession:
+    """One sign-in that an app can drive: nothing is printed and nothing is asked on the terminal.
+
+    `run_local` blocks (call it from a thread): it opens the browser, tells `on_url` the address to
+    visit if the browser did not open, and returns when Google has answered. `finish_from_pasted`
+    completes it from the address the browser ended on, while `run_local` is still waiting or after
+    it timed out. `cancel` makes a late answer harmless.
+    """
+
+    def __init__(self) -> None:
+        self.flow = _build_flow()
+        self.url: Optional[str] = None
+        self._lock = threading.Lock()
+        self._finished = False
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
+
+    def _store(self) -> Credentials:
+        with self._lock:
+            if self._cancelled:
+                raise LoginCancelled()
+            if not self._finished:
+                self._finished = True
+                _save_token(self.flow.credentials)
+        return self.flow.credentials
+
+    def run_local(self, on_url: Callable[[str], None], *, open_browser: bool = True) -> Credentials:
+        session = self
+
+        class _UrlCatcher:
+            """google-auth-oauthlib prints the address: take it, keep the screen clean."""
+            def write(self, text: str) -> int:
+                found = re.search(r"https://\S+", text)
+                if found and session.url is None:
+                    session.url = found.group(0)
+                    on_url(session.url)
+                return len(text)
+
+            def flush(self) -> None:
+                pass
+
+        try:
+            with contextlib.redirect_stdout(_UrlCatcher()):
+                self.flow.run_local_server(
+                    port=0,
+                    open_browser=open_browser,
+                    timeout_seconds=CALLBACK_TIMEOUT_SECONDS,
+                    authorization_prompt_message="\nIf the browser did not open, visit:\n  {url}\n",
+                    success_message="Authorized! You can close this tab and go back to Skud.",
+                    access_type="offline",
+                    prompt="consent",
+                )
+        except WSGITimeoutError as e:
+            if self._finished:                       # the pasted address already did it
+                return self.flow.credentials
+            raise LoginTimedOut() from e
+        return self._store()
+
+    def finish_from_pasted(self, pasted: str) -> Credentials:
+        if self._cancelled:
+            raise LoginCancelled()
+        _fetch_from_pasted(self.flow, pasted)
+        return self._store()
 
 
 def get_credentials() -> Credentials:

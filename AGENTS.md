@@ -98,8 +98,10 @@ token is in the data folder, both readable by the user only.
 ## Google account (private playlists)
 
 Public and unlisted playlists need no account. Private ones need the user's **own** Google Cloud
-project (bring your own OAuth client; nothing is embedded). `skud setup --google` prints the steps
-with links; `docs/google-setup.md` has the details. What actually trips people up:
+project (bring your own OAuth client; nothing is embedded). In the app, the setup's Google step and the
+`g` key walk through it on screen (steps with links, the JSON file, the sign-in); `skud setup --google`
+and `skud login` do the same in plain text, for terminals without the app (SSH, scripts).
+`docs/google-setup.md` has the details. What actually trips people up:
 
 - The console may be in another language; check the project selected in the top bar.
 - The consent screen is a form over several screens; the scope is `youtube.readonly`.
@@ -108,6 +110,8 @@ with links; `docs/google-setup.md` has the details. What actually trips people u
   under Authorized domains.
 - At first login Google says "Google hasn't verified this app": expected; Advanced → Go to … (unsafe).
 - Drag the downloaded JSON file into the terminal when asked for its path.
+- If the browser is on another device, or nothing comes back in 2 minutes, paste the address the browser
+  ended on (it fails to load: that is expected) into the field the screen shows.
 
 ## Rekordbox
 
@@ -168,7 +172,8 @@ skud/sync.py           diff of a remote playlist against the DB; dispatches on p
 skud/playlists.py      which playlists are tracked / ignored / new, and the user's choice
 skud/downloader.py     yt-dlp download of one track, staged in .incoming/ then moved
 skud/binaries.py       system ffmpeg/deno first, bundled wheels as fallback
-skud/auth.py           Google OAuth, bring-your-own client; token + client_secrets.json
+skud/auth.py           Google OAuth, bring-your-own client; token + client_secrets.json;
+                       LoginSession = a sign-in an app can drive (no print, no input)
 skud/matcher.py        fuzzy, version-aware matching of YouTube tracks against Rekordbox
 skud/rekordbox.py      read-only access to the Rekordbox library (pyrekordbox)
 skud/rekordbox_writer.py   THE ONLY code that writes to Rekordbox (plan, backup, apply, verify, list playlists)
@@ -178,6 +183,7 @@ skud/logo.py           the wordmark
 skud/tui/app.py        SkudApp: workers (sync, downloads, Rekordbox check), the first-run wizard
 skud/tui/screens.py    MainScreen and its modal screens (confirm, help, add, logs, Rekordbox review)
 skud/tui/settings.py   settings screen (key s) and the Rekordbox playlist picker
+skud/tui/google.py     connect a Google account inside the app (setup and key g): steps, JSON file, sign-in
 skud/tui/rekordbox_send.py   key R: the plan, written only on W
 skud/tui/wizard.py     the visual first-run setup;  chooser.py the playlist checklist
 skud/tui/widgets.py    CheckList (Space checks, Enter submits);  messages.py  Textual messages
@@ -268,6 +274,7 @@ is the plan in words, shared by the command and the app. Tests use a fake Rekord
 | `r` | Check NEW tracks against Rekordbox |
 | `v` | Review uncertain Rekordbox matches |
 | `R` | Send downloads to Rekordbox playlists (plan, then `W`) |
+| `g` | Google account: connect (steps, JSON file, sign-in) or disconnect |
 | `s` | Settings |
 | `f` | Show only NEW tracks |
 | `/` | Search |

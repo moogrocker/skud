@@ -13,42 +13,55 @@ from .platform import find_rekordbox_db
 
 CONSOLE = "https://console.cloud.google.com"
 
-STEPS = f"""
-Connect your Google account (one-time, about 10 minutes)
+GOOGLE_INTRO = (
+    "skud reads your YouTube playlists with a Google Cloud project that belongs to YOU. "
+    "It is free, needs no credit card, and nothing leaves your computer."
+)
+GOOGLE_HINT = (
+    "Google's console may be in your language: the French names are given in (brackets). "
+    "Before each step, check the project name in the top bar: it must be the one you created."
+)
+# The steps to create the OAuth client: (what to do, the console pages for it). One source for
+# the text version (`skud setup --google`) and for the setup screen of the app.
+GOOGLE_STEPS: list[tuple[str, list[str]]] = [
+    ("Create a project", [f"{CONSOLE}/projectcreate"]),
+    ('Enable the "YouTube Data API v3"', [f"{CONSOLE}/apis/library/youtube.googleapis.com"]),
+    ('Set up the consent screen. If you see a "Get started" button (Commencer), click it: a short '
+     'form opens, over several screens. Give any app name and your email, choose audience '
+     '"External" (Externe), add your email as contact, accept, then "Create".',
+     [f"{CONSOLE}/auth/overview"]),
+    ('Add the scope  .../auth/youtube.readonly  under "Data Access" (Accès aux données): "Add or '
+     'remove scopes", tick it, "Update", then "Save".', [f"{CONSOLE}/auth/scopes"]),
+    ('Create the credentials: "Clients" > "Create client" > type "Desktop app" (Application de '
+     'bureau). Download the JSON file, keep it private. If Google opens the "Create credentials" '
+     'wizard instead: pick "User data" (Données utilisateur), then "Desktop app" at the end.',
+     [f"{CONSOLE}/auth/clients"]),
+    ('IMPORTANT: publish the app. If you skip this, Google disconnects you every 7 days. First '
+     'open "Branding": Google wants a home page and a privacy policy link before it lets you '
+     "publish. Any web page you control will do (for example this project's page on GitHub, in "
+     'both fields); add its domain under "Authorized domains" (Domaines autorisés), then save. '
+     'Then, under "Audience" (Public), click "Publish app" (Publier l\'application) and confirm. '
+     "The banner asking you to have the app verified is not for you: verification is only for "
+     "apps shared with many people.",
+     [f"{CONSOLE}/auth/branding", f"{CONSOLE}/auth/audience"]),
+]
 
-skud reads your YouTube playlists with a Google Cloud project that belongs to YOU.
-It is free, needs no credit card, and nothing leaves your computer.
-(Screenshots and troubleshooting: docs/google-setup.md)
 
-Google's console may be in your language: the French names are given in (brackets).
-Before each step, check the project name in the top bar: it must be the one you created.
+def _render_steps() -> str:
+    import textwrap
+    lines = ["", "Connect your Google account (one-time, about 10 minutes)", ""]
+    lines += textwrap.wrap(GOOGLE_INTRO, 88)
+    lines.append("(Screenshots and troubleshooting: docs/google-setup.md)")
+    lines.append("")
+    lines += textwrap.wrap(GOOGLE_HINT, 88)
+    lines.append("")
+    for number, (text, urls) in enumerate(GOOGLE_STEPS, start=1):
+        lines += textwrap.wrap(text, 88, initial_indent=f"  {number}. ", subsequent_indent="     ")
+        lines += [f"       {url}" for url in urls]
+    return "\n".join(lines) + "\n"
 
-  1. Create a project
-       {CONSOLE}/projectcreate
-  2. Enable the "YouTube Data API v3"
-       {CONSOLE}/apis/library/youtube.googleapis.com
-  3. Set up the consent screen. If you see a "Get started" button (Commencer), click it:
-     a short form opens, over several screens. Give any app name and your email, choose
-     audience "External" (Externe), add your email as contact, accept, then "Create".
-       {CONSOLE}/auth/overview
-  4. Add the scope  .../auth/youtube.readonly  under "Data Access" (Accès aux données):
-     "Add or remove scopes", tick it, "Update", then "Save".
-       {CONSOLE}/auth/scopes
-  5. Create the credentials: "Clients" > "Create client" > type "Desktop app"
-     (Application de bureau). Download the JSON file, keep it private.
-     If Google opens the "Create credentials" wizard instead: pick "User data"
-     (Données utilisateur), then "Desktop app" at the end.
-       {CONSOLE}/auth/clients
-  6. IMPORTANT: publish the app. If you skip this, Google disconnects you every 7 days.
-     First open "Branding": Google wants a home page and a privacy policy link before it
-     lets you publish. Any web page you control will do (for example this project's page
-     on GitHub, in both fields); add its domain under "Authorized domains" (Domaines
-     autorisés), then save. Then, under "Audience" (Public), click "Publish app"
-     (Publier l'application) and confirm. The banner asking you to have the app verified
-     is not for you: verification is only for apps shared with many people.
-       {CONSOLE}/auth/audience
-"""
 
+STEPS = _render_steps()
 
 def _ask_yes_no(question: str, default: bool) -> bool:
     suffix = "[Y/n]" if default else "[y/N]"

@@ -4,12 +4,12 @@ from pathlib import Path
 import pytest
 from textual.widgets import Input, Static
 
-from skud import auth, db, playlists, settings, setup_wizard
+from skud import auth, db, dirs, playlists, settings
 from skud.config import get_config
-from skud.errors import UserFacingError
 from skud.tui import wizard as wz
 from skud.tui.app import SkudApp
 from skud.tui.chooser import PlaylistChooserScreen
+from skud.tui.google import GoogleSetupScreen
 from skud.tui.widgets import CheckList
 
 async def settle(pilot):
@@ -196,60 +196,87 @@ async def test_escape_goes_back_and_skips_on_the_first_screen(tmp_path):
         assert "download_root" in settings.read_user_config()         # so the wizard does not return
 
 
-async def test_google_step_runs_the_terminal_flow_then_the_playlist_checklist(monkeypatch):
-    ran = []
-    monkeypatch.setattr(setup_wizard, "run_google_setup", lambda: ran.append("google"))
+class FakeLogin:
+    """A sign-in that succeeds at once: stores a token like the real one."""
+    def __init__(self):
+        pass
+
+    def run_local(self, on_url, open_browser=True):
+        on_url("https://accounts.google.com/o/oauth2/auth?fake=1")
+        dirs.token_file().parent.mkdir(parents=True, exist_ok=True)
+        dirs.token_file().write_text("{}")
+
+    def cancel(self):
+        pass
+
+
+async def to_the_google_step(app, pilot):
+    await open_wizard(app, pilot)
+    await pilot.press("enter", "enter")
+    await settle(pilot)
+    await pilot.press("down", "space", "enter")                       # also check "my account"
+    await settle(pilot)
+    assert app.screen.step == "public"
+    await pilot.press("enter")                                        # no url
+    await settle(pilot)
+    assert app.screen.step == "google"
+
+
+async def test_google_step_connects_inside_the_app_then_shows_the_playlist_checklist(monkeypatch):
+    monkeypatch.setattr(auth, "LoginSession", FakeLogin)
+    monkeypatch.setattr(playlists, "load_entries", lambda: (playlists.build_entries([remote("PLa", "Alpha")]), ""))
+    auth.save_client_secrets("id.apps.googleusercontent.com", "secret")      # the client is already there
+    app = SkudApp(wizard=True)
+    async with app.run_test(size=(120, 45)) as pilot:
+        await to_the_google_step(app, pilot)
+        await pilot.press("enter")                                    # opens the Google screen, in the app
+        await settle(pilot)
+        assert isinstance(app.screen, GoogleSetupScreen)
+        await pilot.press("enter")                                    # connect
+        await app.workers.wait_for_complete()
+        await settle(pilot)
+        assert auth.is_connected() and isinstance(app.screen, PlaylistChooserScreen)
+
+
+async def test_the_google_step_does_not_leave_the_app(monkeypatch):
+    """The old flow suspended the app to print steps in the terminal: it must not any more."""
+    suspended = []
+    monkeypatch.setattr(SkudApp, "suspend", lambda self: suspended.append(1))
+    app = SkudApp(wizard=True)
+    async with app.run_test(size=(120, 45)) as pilot:
+        await to_the_google_step(app, pilot)
+        await pilot.press("enter")
+        await settle(pilot)
+        assert isinstance(app.screen, GoogleSetupScreen) and suspended == []
+
+
+async def test_already_connected_goes_straight_to_the_playlist_checklist(monkeypatch):
     monkeypatch.setattr(auth, "is_connected", lambda: True)
     monkeypatch.setattr(playlists, "load_entries", lambda: (playlists.build_entries([remote("PLa", "Alpha")]), ""))
     app = SkudApp(wizard=True)
     async with app.run_test(size=(120, 45)) as pilot:
-        await open_wizard(app, pilot)
-        await pilot.press("enter", "enter")
-        await settle(pilot)
-        await pilot.press("down", "space", "enter")                   # also check "my account"
-        await settle(pilot)
-        assert app.screen.step == "public"
-        await pilot.press("enter")                                    # no url
-        await settle(pilot)
-        assert app.screen.step == "google"
-        await pilot.press("enter")                                    # runs the terminal flow
+        await to_the_google_step(app, pilot)
+        await pilot.press("enter")
         await app.workers.wait_for_complete()
         await settle(pilot)
-        assert ran == ["google"] and isinstance(app.screen, PlaylistChooserScreen)
+        assert isinstance(app.screen, PlaylistChooserScreen)
 
 
 async def test_not_connected_after_google_lets_the_user_move_on(monkeypatch):
-    monkeypatch.setattr(setup_wizard, "run_google_setup", lambda: None)
     monkeypatch.setattr(auth, "is_connected", lambda: False)
     app = SkudApp(wizard=True)
     async with app.run_test(size=(120, 45)) as pilot:
-        screen = await open_wizard(app, pilot)
-        screen.state.want_public, screen.state.want_google = False, True
-        screen._steps = wz.steps_for(screen.state)
-        screen._index = screen._steps.index("google")
-        await screen._show()
-        await pilot.press("enter")
+        await to_the_google_step(app, pilot)
+        screen = app.screen
+        await pilot.press("enter")                                    # the Google screen...
         await settle(pilot)
-        assert screen.step == "google" and "Not connected yet" in text_of(app)
+        assert isinstance(app.screen, GoogleSetupScreen)
+        await pilot.press("escape")                                   # ...closed without connecting
+        await settle(pilot)
+        assert screen.step == "google" and "Not connected yet" in text_of(app) and "g key" in text_of(app)
         await pilot.press("enter")
         await settle(pilot)
         assert screen.step == "check"
-
-
-async def test_a_failing_google_flow_is_shown_not_raised(monkeypatch):
-    def broken():
-        raise UserFacingError("That is a 'web' client")
-    monkeypatch.setattr(setup_wizard, "run_google_setup", broken)
-    app = SkudApp(wizard=True)
-    async with app.run_test(size=(120, 45)) as pilot:
-        screen = await open_wizard(app, pilot)
-        screen.state.want_google = True
-        screen._steps = wz.steps_for(screen.state)
-        screen._index = screen._steps.index("google")
-        await screen._show()
-        await pilot.press("enter")
-        await settle(pilot)
-        assert screen.step == "google" and "'web' client" in text_of(app)
 
 
 async def test_rekordbox_step_appears_only_with_a_library_and_saves_the_choice(rekordbox_library):

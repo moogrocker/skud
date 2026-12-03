@@ -179,7 +179,7 @@ async def test_an_empty_library_shows_a_welcome_instead_of_an_empty_table():
         await settle(pilot)
         hint = app.screen.query_one("#empty-hint", Static)
         assert hint.display and not table(app).display
-        assert "Add a public playlist" in str(hint.render()) and "skud setup --google" in str(hint.render())
+        assert "Add a public playlist" in str(hint.render()) and "press g" in str(hint.render())
 
 
 async def test_the_welcome_is_gone_once_there_is_a_playlist(library):
