@@ -63,6 +63,10 @@ The Rekordbox matcher is deliberately cautious: a wrong match silently hides a t
 does not own, while a missed one only means a duplicate download. If you change it, test it on a
 real library with `skud check-library --audit` (it reports without modifying anything).
 
+## Security problems
+
+Do not open a public issue: see [SECURITY.md](SECURITY.md).
+
 ## Reporting a bug
 
 Please include the output of `skud doctor` and `skud --version`. Do not paste cookies, tokens or
@@ -74,4 +78,5 @@ Please include the output of `skud doctor` and `skud --version`. Do not paste co
 2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The `release` workflow builds the package and publishes it to PyPI with
    [trusted publishing](https://docs.pypi.org/trusted-publishers/): configure the project on
-   PyPI once (workflow `release.yml`, environment `pypi`).
+   PyPI once (workflow `release.yml`, environment `pypi`), and create an environment named `pypi` in the
+   repository settings on GitHub. A published version cannot be replaced, only yanked: check everything first.

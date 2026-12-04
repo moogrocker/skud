@@ -59,7 +59,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 uv tool install git+https://github.com/moogrocker/skud
 ```
 
-Open a new terminal and run `skud`: it works from any folder. Update later with `uv tool upgrade skud`.
+This installs from GitHub, so `git` must be installed. Open a new terminal and run `skud`: it works from any folder. Update later with `uv tool upgrade skud`.
 
 If the terminal says `command not found: skud`, the folder where `uv` puts its commands is not in your
 `PATH` yet: run `uv tool update-shell`, then open a new terminal.
@@ -247,6 +247,10 @@ environment variable in capitals (`DOWNLOAD_ROOT`, ...), which wins over the fil
 Skud keeps its database, settings and Google token on your computer (the token file is readable
 by you only). It talks to YouTube and Google, and to nobody else (`skud self-update` also reaches
 the package servers). No analytics, no account with us. The details: [PRIVACY.md](PRIVACY.md).
+
+## Security
+
+Found a security problem? Please report it privately, as explained in [SECURITY.md](SECURITY.md).
 
 ## Legal
 
