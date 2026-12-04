@@ -115,7 +115,12 @@ and `skud login` do the same in plain text, for terminals without the app (SSH, 
 
 ## Rekordbox
 
-- Reading is read-only (`rekordbox.py`, via `pyrekordbox` >=0.4,<0.6, always installed; `open_master_database` picks `MasterDatabase`, or `Rekordbox6Database` on 0.4). A track is marked
+- The library is found by `platform.find_rekordbox_db`: where Rekordbox itself says it is (pyrekordbox reads
+  Rekordbox's own settings, so a moved library is found), then the usual places (macOS
+  `~/Library/Pioneer/rekordbox`, Windows `%APPDATA%\Pioneer\rekordbox`, Windows seen from WSL). Linux has no
+  usual place. If it is not found the setup skips the Rekordbox step and the user gives the path in Settings
+  (a "Find it" button retries; a dropped folder becomes its `master.db`).
+- Reading is read-only and done on a **temporary copy** (`rekordbox.py`, via `pyrekordbox` >=0.4,<0.6, always installed; `open_master_database` picks `MasterDatabase`, or `Rekordbox6Database` on 0.4), so an open Rekordbox is never disturbed. A track is marked
   `IN_REKORDBOX` automatically only on an **exact** match (the YouTube video ID is in the file
   name); fuzzy name matches go to a human review (`v` in the app).
 - Sending (`rekordbox_writer.py`): `to-rekordbox` or key `R` shows the plan; `--apply` or `W` writes.
@@ -288,8 +293,10 @@ is the plan in words, shared by the command and the app. Tests use a fake Rekord
 Only the five keys marked "footer" are shown in the footer, on purpose: a footer with a dozen keys is
 unreadable. Everything else is reachable from Settings (`s`) and listed in the help (`?`).
 
-After the first sync, once (`rekordbox_first_check_offered` in `config.toml`), the app offers to compare
-the new tracks with the Rekordbox library: otherwise they all show as NEW.
+After each sync, when "Skip tracks I already own" is on and a Rekordbox library is set, the app compares
+the new tracks with it by itself: reading a 2,000-track library takes about 0.5 s and matching 1.5 ms
+per track (measured), in a background thread, so there is nothing to confirm. Without a library (or when
+the file is gone) nothing runs and the status bar says "Rekordbox library NOT FOUND".
 
 ## Tests
 

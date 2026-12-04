@@ -40,6 +40,15 @@ shows the backup folder and how to undo. The same plan is what `skud to-rekordbo
 A track that is in two YouTube playlists is one file: it is added to the library once and linked
 to each destination playlist.
 
+## Where the library is found
+
+Skud asks Rekordbox itself where its library is (through `pyrekordbox`, which reads Rekordbox's own
+settings, so a library you moved is found), then tries the usual places: `~/Library/Pioneer/rekordbox`
+on a Mac, `%APPDATA%\Pioneer\rekordbox` on Windows (also seen from WSL). If nothing is found, the
+Rekordbox part stays off and nothing else is affected. In Settings (`s`) you can give the path of
+`master.db` or of the Rekordbox folder, or press *Find it*. Reading and planning always use a temporary
+copy of the files; only writing (after your confirmation) touches the real library.
+
 ## What it does
 
 1. Finds the tracks Skud downloaded that are not in your library yet (it looks at the file path

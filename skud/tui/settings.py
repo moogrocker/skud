@@ -18,7 +18,7 @@ from textual.widgets.option_list import Option
 
 from .. import db, settings
 from ..config import get_config
-from ..platform import find_rekordbox_db
+from ..platform import find_rekordbox_db, library_file_from
 from ..setup_wizard import DEFAULT_REKORDBOX_PLAYLIST
 
 ORDER_NOTE = "New tracks go at the end of each playlist; nothing already there is moved or removed."
@@ -147,6 +147,8 @@ class SettingsScreen(ModalScreen[bool]):
                     yield Label("Rekordbox library ", id="set-library-label")
                     yield Input(str(library) if library else "", placeholder="path to master.db",
                                 id="set-library")
+                    yield Button("Find it", id="set-find")
+                yield Static("", id="set-library-help")
                 yield Static("", id="set-warning")
                 yield Static(ORDER_NOTE, id="set-note")
             yield Static("", id="set-error")
@@ -155,6 +157,7 @@ class SettingsScreen(ModalScreen[bool]):
     def on_mount(self) -> None:
         self._sync_enabled()
         self._read_library()
+        self._show_library_help()
         self._show_google_status()
         self.query_one("#set-google", Button).focus()
 
@@ -192,13 +195,25 @@ class SettingsScreen(ModalScreen[bool]):
             self._refresh_warnings()
         elif event.input.id == "set-library":
             self._read_library()
+            self._show_library_help()
 
     # ── reading the Rekordbox playlists (in a thread, from a copy) ────────────
 
     def _library_path(self) -> Path | None:
+        """The library file the field points to: master.db itself, a Rekordbox folder, or a dropped path."""
+        return library_file_from(self.query_one("#set-library", Input).value)
+
+    def _show_library_help(self) -> None:
         raw = self.query_one("#set-library", Input).value.strip()
-        path = Path(raw).expanduser() if raw else None
-        return path if path is not None and path.is_file() else None
+        help_box = self.query_one("#set-library-help", Static)
+        if self._library_path() is not None:
+            help_box.update("")
+        elif raw:
+            help_box.update("[yellow]No master.db there. Give the file, or the Rekordbox folder that holds it.[/yellow]")
+        else:
+            help_box.update("Not found automatically. It is usually ~/Library/Pioneer/rekordbox/master.db on a Mac "
+                            "and %APPDATA%\\Pioneer\\rekordbox\\master.db on Windows: type or drop it here, "
+                            "or press Find it.")
 
     def _read_library(self) -> None:
         path = self._library_path()
@@ -253,6 +268,15 @@ class SettingsScreen(ModalScreen[bool]):
         if event.button.id in SHORTCUT_ACTIONS:
             self.app.run_main_action(SHORTCUT_ACTIONS[event.button.id])
             return
+        if event.button.id == "set-find":
+            found = find_rekordbox_db()
+            if found is None:
+                self.app.notify("No Rekordbox library found on this computer. Type or drop the path of "
+                                "master.db instead.", severity="warning", timeout=8)
+            else:
+                self.query_one("#set-library", Input).value = str(found)
+                self.app.notify(f"Found: {found}", severity="information")
+            return
         if event.button.id != "set-choose":
             return
         if self._read_error:
@@ -276,11 +300,10 @@ class SettingsScreen(ModalScreen[bool]):
     def action_save(self) -> None:
         check = self.query_one("#set-check", Checkbox).value
         send = self.query_one("#set-send", Checkbox).value
-        library = self.query_one("#set-library", Input).value.strip()
         common = self.query_one("#set-common", Input).value.strip() or DEFAULT_REKORDBOX_PLAYLIST
         if (check or send) and not self._library_path():
-            self._error("Your Rekordbox library (master.db) was not found at that path: fix it, "
-                        "or untick both options.")
+            self._error("Your Rekordbox library (master.db) was not found at that path: fix it (Find it "
+                        "looks for it), or untick both options.")
             return
         updates = {
             "rekordbox_check": check,
@@ -288,8 +311,9 @@ class SettingsScreen(ModalScreen[bool]):
             "rekordbox_mode": self._mode(),
             "rekordbox_playlist": common,             # kept even when off, for next time
         }
-        if library:
-            updates["rekordbox_db_path"] = str(Path(library).expanduser())
+        found = self._library_path()
+        if found is not None:
+            updates["rekordbox_db_path"] = str(found)          # a dropped folder becomes its master.db
         settings.update_user_config(updates)
         self.dismiss(True)
 

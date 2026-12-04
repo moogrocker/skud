@@ -163,55 +163,79 @@ async def test_the_menu_fits_80x24(library):
         assert dialog.content_region.contains_region(hint.region), f"{hint.region} / {dialog.content_region}"
 
 
-# ── the offer after the first sync ────────────────────────────────────────────
+# ── the comparison after each sync ────────────────────────────────────────────
 
 async def finish_a_sync(app, pilot):
     app._main_screen.post_message(SyncDone([]))
     await settle(pilot)
 
 
-async def test_after_the_first_sync_it_offers_to_compare_and_yes_does_it(library, calls):
+async def test_after_every_sync_the_new_tracks_are_compared_without_asking(library, calls):
     new_tracks(4)
     app = SkudApp()
     async with app.run_test(size=(120, 40)) as pilot:
         await settle(pilot)
         await finish_a_sync(app, pilot)
-        assert isinstance(app.screen, screens.ConfirmScreen)
-        message = str(app.screen.query_one("#confirm-message").render())
-        assert "4 new track" in message and "Rekordbox" in message and "key r" in message
-        await pilot.press("y")
-        await settle(pilot)
-    assert calls == ["check"] and settings.read_user_config()["rekordbox_first_check_offered"] is True
+        assert not isinstance(app.screen, screens.ConfirmScreen)        # no question: it takes seconds
+        assert calls == ["check"]
+        app._main_screen._rkb_running = False                           # (the fake check never ends)
+        await finish_a_sync(app, pilot)
+        assert calls == ["check", "check"]                              # and again after the next sync
 
 
-async def test_it_is_offered_only_once_even_when_declined(library, calls):
+async def test_it_does_not_start_a_second_comparison_while_one_runs(library, calls):
     new_tracks(2)
     app = SkudApp()
     async with app.run_test(size=(120, 40)) as pilot:
         await settle(pilot)
+        app._main_screen._rkb_running = True
         await finish_a_sync(app, pilot)
-        assert isinstance(app.screen, screens.ConfirmScreen)
-        await pilot.press("n")
-        await settle(pilot)
-        assert calls == []
-        await finish_a_sync(app, pilot)                                 # a later sync: no question
-        assert not isinstance(app.screen, screens.ConfirmScreen)
+    assert calls == []
 
 
-@pytest.mark.parametrize("why", ["check_off", "no_library", "nothing_new"])
-async def test_it_is_not_offered_when_it_would_make_no_sense(why, library, calls):
+@pytest.mark.parametrize("why", ["check_off", "library_missing", "no_library", "nothing_new"])
+async def test_it_is_not_started_when_it_would_make_no_sense(why, library, calls):
     if why == "check_off":
         settings.update_user_config({"rekordbox_check": False})
-    if why == "no_library":
+    if why == "library_missing":
         settings.update_user_config({"rekordbox_db_path": library.parent / "missing.db"})
+    if why == "no_library":
+        settings.update_user_config({}, remove=("rekordbox_db_path",))
     if why != "nothing_new":
         new_tracks(2)
     app = SkudApp()
     async with app.run_test(size=(120, 40)) as pilot:
         await settle(pilot)
         await finish_a_sync(app, pilot)
-        assert not isinstance(app.screen, screens.ConfirmScreen)
-    assert "rekordbox_first_check_offered" not in settings.read_user_config()      # still to be offered later
+    assert calls == []
+
+
+async def test_the_result_is_said_in_plain_words():
+    from skud.tui.messages import RkbSyncDone
+    app = SkudApp()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await settle(pilot)
+        shown = []
+        app.notify = lambda message, **kw: shown.append(message)
+        app._main_screen.post_message(RkbSyncDone(auto_matched=3, pending=2))
+        await settle(pilot)
+    assert shown and shown[-1].startswith("Rekordbox: 3 already in Rekordbox") and "2 to review" in shown[-1]
+
+
+async def test_a_library_that_has_gone_missing_is_flagged_in_the_status_bar(library):
+    settings.update_user_config({"rekordbox_db_path": library.parent / "gone" / "master.db"})
+    app = SkudApp()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await settle(pilot)
+        status = str(app.screen.query_one("#status-bar", Static).render())
+        assert "Rekordbox library NOT FOUND" in status and "Settings" in status
+
+
+async def test_a_found_library_adds_no_warning(library):
+    app = SkudApp()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await settle(pilot)
+        assert "NOT FOUND" not in str(app.screen.query_one("#status-bar", Static).render())
 
 
 # ── the footer and the settings shortcuts ─────────────────────────────────────

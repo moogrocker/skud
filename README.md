@@ -59,7 +59,10 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 uv tool install git+https://github.com/moogrocker/skud
 ```
 
-Open a new terminal and run `skud`. Update later with `uv tool upgrade skud`.
+Open a new terminal and run `skud`: it works from any folder. Update later with `uv tool upgrade skud`.
+
+If the terminal says `command not found: skud`, the folder where `uv` puts its commands is not in your
+`PATH` yet: run `uv tool update-shell`, then open a new terminal.
 
 ## Quick start
 
@@ -121,9 +124,12 @@ connect (and any time later with `p` in the app, or `skud playlists`), a checkli
 
 ## Rekordbox
 
-Optional (Skud works without a Rekordbox library). Point Skud at your library (`skud setup` finds it on most
-machines) and it will, after your first sync, offer to compare your new tracks with it, once. Later, `r`
-then *Skip what I already own* does it. It will:
+Optional (Skud works without a Rekordbox library). `skud setup` looks for your library where Rekordbox
+says it is, then in the usual places (Mac, Windows). If it cannot find it, the Rekordbox step is skipped
+and nothing breaks: give the path of `master.db` (or of the Rekordbox folder) any time in Settings (`s`),
+where *Find it* tries again. With *Skip tracks I already own* ticked, Skud compares your new tracks with
+the library by itself after every sync (about a second for a few thousand tracks); `r` runs it again.
+Skud reads a temporary copy, so an open Rekordbox is not disturbed. It will:
 
 - mark a track **already in Rekordbox** when its file is in your library (files downloaded by
   Skud are named `title [videoID].mp3`, so this match is exact);

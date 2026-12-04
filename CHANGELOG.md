@@ -34,8 +34,13 @@ First public version.
 - The Rekordbox review lists a video once even when it is in several playlists.
 - `D` (download all) asks for confirmation. The app fits an 80x24 terminal.
 - `r` opens one Rekordbox menu (skip what you own, review matches, send to playlists), each choice saying
-  what it will act on. After the first sync the app offers, once, to compare the new tracks with your
-  Rekordbox library, which would otherwise all show as NEW.
+  what it will act on. With "Skip tracks I already own" on, the new tracks are compared with your Rekordbox
+  library by themselves after every sync (about 0.5 s to read the library and 1.5 ms per track), which
+  would otherwise leave them all as NEW.
+- The Rekordbox library is found where Rekordbox itself says it is, then in the usual places. If it is not
+  found, nothing breaks: Settings explains where it usually is, has a "Find it" button, and accepts a
+  dropped path or folder. A configured library that has gone missing is flagged in the status bar.
+- Reading the Rekordbox library is done on a temporary copy, so an open Rekordbox is never disturbed.
 - The footer shows five keys (`a`, `y`, `d`, `r`, `s`). Settings (`s`) now also holds the Google account, the
   playlists to track, the keyboard shortcuts, the download log and the music folder.
 - `AGENTS.md`: what a coding agent needs to help set Skud up or change it, kept in line with the

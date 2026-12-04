@@ -306,30 +306,19 @@ class MainScreen(Screen):
             f"Sync done. {total_new} new track(s) found.",
             severity="information",
         )
-        self._offer_first_rekordbox_check()
+        self._auto_rekordbox_check()
 
-    def _offer_first_rekordbox_check(self) -> None:
-        """After the first sync, once: offer to compare the new tracks with the Rekordbox library
-        (otherwise they all show as NEW, even those the user already owns)."""
-        from .. import settings
+    def _auto_rekordbox_check(self) -> None:
+        """After a sync, compare the new tracks with the Rekordbox library when the user asked for it
+        ("Skip tracks I already own"). It takes a couple of seconds, in the background (about 0.5 s
+        to read a 2,000-track library and 1.5 ms per track), so there is nothing to confirm."""
         from ..config import get_config
         cfg = get_config()
-        if (settings.read_user_config().get("rekordbox_first_check_offered")
-                or not cfg.rekordbox_check or self._rkb_running
+        if (not cfg.rekordbox_check or self._rkb_running
                 or not (cfg.rekordbox_db_path and cfg.rekordbox_db_path.is_file())):
             return
-        count = len(db.get_new_tracks_for_rkb())
-        if not count:
-            return
-        settings.update_user_config({"rekordbox_first_check_offered": True})   # asked once, whatever the answer
-
-        def _answer(yes: bool) -> None:
-            if yes:
-                self.action_rkb_sync()
-        self.app.push_screen(ConfirmScreen(
-            f"Skud found {count} new track(s). Compare them with your Rekordbox library now, so the "
-            "ones you already own are marked and not downloaded again? "
-            "You can do it later from the Rekordbox menu (key r)."), callback=_answer)
+        if db.get_new_tracks_for_rkb():
+            self.action_rkb_sync()
 
     # ── Status bar ────────────────────────────────────────────────────────────
 
@@ -358,12 +347,18 @@ class MainScreen(Screen):
             used = db.get_quota_used()
             parts.append(f"YouTube quota {used}/{cfg.daily_quota_units}")
         parts.append("music folder OK" if folder_ok else "music folder MISSING (run `skud doctor`)")
+        rekordbox_missing = bool(
+            (cfg.rekordbox_check or cfg.rekordbox_send)
+            and cfg.rekordbox_db_path and not cfg.rekordbox_db_path.is_file()
+        )
+        if rekordbox_missing:
+            parts.append("Rekordbox library NOT FOUND (Settings, s)")
         if self._filter_state:
             parts.append(f"filter: {self._filter_state.value}")
 
         status = self.query_one("#status-bar", Static)
         status.update(f"{sync_label}{rkb_label}" + "  ·  ".join(parts))
-        if not folder_ok:
+        if not folder_ok or rekordbox_missing:
             status.add_class("root-missing")
         else:
             status.remove_class("root-missing")
@@ -545,10 +540,10 @@ class MainScreen(Screen):
         if msg.auto_matched:
             parts.append(f"{msg.auto_matched} already in Rekordbox (same file)")
         if msg.pending:
-            parts.append(f"{msg.pending} need review (press v)")
+            parts.append(f"{msg.pending} to review (press r, then Review)")
         if not parts:
             parts.append("no matches found")
-        self.app.notify(f"RKB sync: {', '.join(parts)}.", severity="information")
+        self.app.notify(f"Rekordbox: {', '.join(parts)}.", severity="information")
 
     def action_rekordbox_menu(self) -> None:
         from .rekordbox_menu import CHECK, REVIEW, SEND, RekordboxMenuScreen

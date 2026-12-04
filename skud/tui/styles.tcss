@@ -274,6 +274,20 @@ SettingsScreen, RekordboxPlaylistPicker {
     background: $primary-darken-2;
 }
 
+#set-find {
+    border: none;
+    height: 1;
+    min-width: 11;
+    margin-left: 1;
+    background: $primary;
+    color: $text;
+}
+
+#set-library-help {
+    height: auto;
+    color: $text-muted;
+}
+
 #set-choose {
     border: none;
     height: 1;

@@ -29,7 +29,7 @@ from typing import Callable, Iterator, Optional, Sequence, Union
 from . import db, dirs
 from .errors import UserFacingError
 from .models import Track
-from .rekordbox import RekordboxLibrary, _tracks_from, open_master_database
+from .rekordbox import RekordboxLibrary, _tracks_from, copy_library_files, open_master_database
 
 # Rekordbox versions the write path was tested on (macOS, pyrekordbox 0.4.4).
 TESTED_REKORDBOX_VERSIONS = ("6.8.2",)
@@ -266,11 +266,7 @@ def _rekordbox_running() -> bool:
 def _database_copy(db_path: Path) -> Iterator:
     """Open a throwaway copy of the library: planning must never touch the real files."""
     with tempfile.TemporaryDirectory(prefix="skud-rb-") as tmp:
-        for name in ("master.db", "masterPlaylists6.xml"):
-            source = db_path.with_name(name)
-            if source.is_file():
-                shutil.copy2(source, Path(tmp) / name)
-        rb = _open_database(Path(tmp) / "master.db")
+        rb = _open_database(copy_library_files(db_path, Path(tmp)))
         try:
             yield rb
         finally:

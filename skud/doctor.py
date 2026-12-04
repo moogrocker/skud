@@ -193,7 +193,11 @@ def check_rekordbox() -> Check:
             "Rekordbox", Status.OK,
             f"found {found}, not used (to use it: `skud setup --rekordbox`, or set rekordbox_db_path)",
         )
-    return Check("Rekordbox", Status.OK, "not configured (optional)")
+    return Check(
+        "Rekordbox", Status.OK,
+        "no library found automatically (optional). If you use Rekordbox, give the path of its master.db "
+        "in Settings (key s in the app) or `skud setup --rekordbox`",
+    )
 
 
 def check_environment() -> Check:

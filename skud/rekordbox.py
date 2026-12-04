@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -58,8 +60,29 @@ def open_master_database(path: Path):
     return Database(path=str(path))
 
 
+LIBRARY_FILES = ("master.db", "masterPlaylists6.xml")
+
+
+def copy_library_files(db_path: Path, destination: Path) -> Path:
+    """Copy the library's files into `destination`; returns the copy of master.db."""
+    for name in LIBRARY_FILES:
+        source = db_path.with_name(name)
+        if source.is_file():
+            shutil.copy2(source, destination / name)
+    return destination / "master.db"
+
+
 def _load_from_db(db_path: Path) -> list[RbTrack]:
-    return _tracks_from(open_master_database(db_path))
+    """Read the tracks from a throwaway copy: Rekordbox may be open (it keeps its database busy), and
+    reading must never be able to change the real files."""
+    with tempfile.TemporaryDirectory(prefix="skud-rb-") as tmp:
+        rb = open_master_database(copy_library_files(db_path, Path(tmp)))
+        try:
+            return _tracks_from(rb)
+        finally:
+            close = getattr(rb, "close", None)
+            if close:
+                close()
 
 
 class RekordboxLibrary:
@@ -94,7 +117,9 @@ class RekordboxLibrary:
         if cfg.rekordbox_db_path and cfg.rekordbox_check:
             p = cfg.rekordbox_db_path
             if not p.exists():
-                raise FileNotFoundError(f"REKORDBOX_DB_PATH not found: {p}")
+                raise FileNotFoundError(
+                    f"Your Rekordbox library was not found at {p}. Check its path in Settings (key s)."
+                )
             tracks = _load_from_db(p)
             return cls(tracks, source=f"DB:{p.name}")
 
