@@ -61,5 +61,7 @@ def test_claude_md_points_to_it():
 
 
 def test_it_holds_no_personal_data():
-    for private in ("/Users/",):
-        assert private not in DOC, private
+    """No home folder of a real user, and no e-mail address other than GitHub's no-reply ones."""
+    assert not re.search(r"/Users/[A-Za-z0-9._-]+/", DOC) and not re.search(r"/home/[A-Za-z0-9._-]+/", DOC)
+    addresses = re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", DOC)
+    assert all(a.endswith("users.noreply.github.com") or a.endswith("example.com") for a in addresses), addresses
