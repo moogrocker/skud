@@ -11,11 +11,13 @@ The user token lives in the data dir, readable by the owner only.
 """
 from __future__ import annotations
 
-import contextlib
+import http.server
 import json
 import os
-import re
+import socketserver
 import threading
+import time
+import webbrowser
 from pathlib import Path
 from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
@@ -219,6 +221,38 @@ class LoginCancelled(Exception):
     """The user gave up; a late answer from the browser is ignored and no token is stored."""
 
 
+class _RedirectHandler(http.server.BaseHTTPRequestHandler):
+    """Answers the browser Google sends back to us; only a request that carries the result counts."""
+    timeout = 10                                         # an idle pre-connected socket must not hang us
+
+    def do_GET(self) -> None:
+        query = parse_qs(urlparse(self.path).query)
+        if "code" in query or "error" in query:
+            self.server.answer = self.path               # type: ignore[attr-defined]
+            if "error" in query:
+                body, status = "Google refused the authorization. You can close this tab.", 200
+            else:
+                body, status = "Authorized! You can close this tab and go back to Skud.", 200
+        else:
+            body, status = "Not found.", 404             # a favicon request, for instance
+        data = f"<html><body style='font-family:sans-serif'><p>{body}</p></body></html>".encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args) -> None:   # nothing on the screen
+        pass
+
+
+class _RedirectServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    """TCPServer (not HTTPServer: that one looks up the machine's name) with a thread per request."""
+    allow_reuse_address = True
+    daemon_threads = True
+    answer: Optional[str] = None
+
+
 class LoginSession:
     """One sign-in that an app can drive: nothing is printed and nothing is asked on the terminal.
 
@@ -248,35 +282,38 @@ class LoginSession:
         return self.flow.credentials
 
     def run_local(self, on_url: Callable[[str], None], *, open_browser: bool = True) -> Credentials:
-        session = self
+        """Open the browser and wait for Google's redirect on a small local server.
 
-        class _UrlCatcher:
-            """google-auth-oauthlib prints the address: take it, keep the screen clean."""
-            def write(self, text: str) -> int:
-                found = re.search(r"https://\S+", text)
-                if found and session.url is None:
-                    session.url = found.group(0)
-                    on_url(session.url)
-                return len(text)
-
-            def flush(self) -> None:
-                pass
-
+        google-auth-oauthlib has a server for this, but it looks up the machine's name when it starts
+        (slow on some networks: the browser opened a minute late on a CI runner), prints on the screen
+        and cannot be stopped. This one binds to 127.0.0.1 only, prints nothing, and stops at once on
+        `cancel`, a pasted address, or the time limit.
+        """
+        server = _RedirectServer(("127.0.0.1", 0), _RedirectHandler)
         try:
-            with contextlib.redirect_stdout(_UrlCatcher()):
-                self.flow.run_local_server(
-                    port=0,
-                    open_browser=open_browser,
-                    timeout_seconds=CALLBACK_TIMEOUT_SECONDS,
-                    authorization_prompt_message="\nIf the browser did not open, visit:\n  {url}\n",
-                    success_message="Authorized! You can close this tab and go back to Skud.",
-                    access_type="offline",
-                    prompt="consent",
-                )
-        except WSGITimeoutError as e:
-            if self._finished:                       # the pasted address already did it
-                return self.flow.credentials
-            raise LoginTimedOut() from e
+            port = server.server_address[1]
+            self.flow.redirect_uri = f"http://localhost:{port}/"
+            self.url, _state = self.flow.authorization_url(access_type="offline", prompt="consent")
+            on_url(self.url)
+            if open_browser:
+                try:
+                    webbrowser.open(self.url, new=1, autoraise=True)
+                except Exception:                       # no browser here: the address is shown anyway
+                    pass
+            server.timeout = 0.25
+            deadline = time.monotonic() + CALLBACK_TIMEOUT_SECONDS
+            while server.answer is None:
+                if self._cancelled:
+                    raise LoginCancelled()
+                if self._finished:                      # the pasted address already did it
+                    return self.flow.credentials
+                if time.monotonic() > deadline:
+                    raise LoginTimedOut()
+                server.handle_request()
+            answer = server.answer
+        finally:
+            server.server_close()
+        _fetch_from_pasted(self.flow, f"http://localhost:{port}{answer}")
         return self._store()
 
     def finish_from_pasted(self, pasted: str) -> Credentials:

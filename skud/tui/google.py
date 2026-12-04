@@ -238,7 +238,9 @@ class GoogleSetupScreen(ModalScreen[bool]):
         self._set_waiting(True)
         self.query_one("#g-url", Static).update(escape(WAITING_NOTE) + "\n\nOpening your browser…")
         session = self._session
-        self.run_worker(lambda: self._login_worker(session), thread=True, group="google-login", exclusive=True)
+        # on the app, not the screen: closing the screen (connected!) must not cancel the worker still returning
+        self.app.run_worker(lambda: self._login_worker(session), thread=True, group="google-login",
+                            exclusive=True)
 
     def _login_worker(self, session) -> None:
         try:
@@ -296,8 +298,8 @@ class GoogleSetupScreen(ModalScreen[bool]):
             return
         session = self._session
         self._status("Checking with Google…")
-        self.run_worker(lambda: self._paste_worker(session, pasted), thread=True,
-                        group="google-paste", exclusive=True)
+        self.app.run_worker(lambda: self._paste_worker(session, pasted), thread=True,
+                            group="google-paste", exclusive=True)
 
     def _paste_worker(self, session, pasted: str) -> None:
         try:

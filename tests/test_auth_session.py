@@ -2,6 +2,7 @@
 address; only the exchange of the code for a token with Google is faked."""
 import threading
 import time
+import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
@@ -85,16 +86,58 @@ def test_without_any_answer_it_times_out_and_the_address_can_still_be_pasted(mon
     assert auth.is_connected()
 
 
-def test_a_cancelled_sign_in_stores_nothing_even_if_the_browser_answers_late():
+def test_cancelling_stops_the_wait_at_once_and_closes_the_port(monkeypatch):
+    monkeypatch.setattr(auth, "CALLBACK_TIMEOUT_SECONDS", 120)         # it must not wait for this
     session, urls, results = auth.LoginSession(), [], []
     thread = run_in_thread(session, urls, results, open_browser=False)
     wait_for(lambda: urls, why=lambda: results)
+    started = time.time()
     session.cancel()
-    browser_answers(urls[0])
     thread.join(30)
-    assert isinstance(results[0], auth.LoginCancelled) and not dirs.token_file().exists()
+    assert time.time() - started < 5 and isinstance(results[0], auth.LoginCancelled)
+    assert not dirs.token_file().exists()
+    with pytest.raises(OSError):                                          # the server is gone
+        browser_answers(urls[0])
     with pytest.raises(auth.LoginCancelled):
         session.finish_from_pasted("http://localhost:1/?code=x&state=y")
+
+
+def test_a_request_without_a_result_is_ignored_and_the_real_answer_still_counts():
+    session, urls, results = auth.LoginSession(), [], []
+    thread = run_in_thread(session, urls, results, open_browser=False)
+    wait_for(lambda: urls, why=lambda: results)
+    redirect = parse_qs(urlparse(urls[0]).query)["redirect_uri"][0]
+    with pytest.raises(urllib.error.HTTPError) as not_found:
+        urllib.request.urlopen(f"{redirect}favicon.ico", timeout=30)      # a browser asks for the icon
+    assert not_found.value.code == 404
+    assert not results                                                    # still waiting
+    browser_answers(urls[0])
+    thread.join(30)
+    assert isinstance(results[0], Credentials)
+
+
+def test_a_refusal_by_the_user_is_reported_not_stored():
+    session, urls, results = auth.LoginSession(), [], []
+    thread = run_in_thread(session, urls, results, open_browser=False)
+    wait_for(lambda: urls, why=lambda: results)
+    redirect = parse_qs(urlparse(urls[0]).query)["redirect_uri"][0]
+    urllib.request.urlopen(f"{redirect}?error=access_denied", timeout=30).read()
+    thread.join(30)
+    assert isinstance(results[0], RuntimeError) and "access_denied" in str(results[0])
+    assert not dirs.token_file().exists()
+
+
+def test_the_server_listens_on_this_computer_only():
+    session, urls, results = auth.LoginSession(), [], []
+    thread = run_in_thread(session, urls, results, open_browser=False)
+    wait_for(lambda: urls, why=lambda: results)
+    port = int(urlparse(parse_qs(urlparse(urls[0]).query)["redirect_uri"][0]).port)
+    import socket
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as probe:
+        probe.sendall(b"GET / HTTP/1.0\r\n\r\n")
+        assert probe.recv(64).startswith(b"HTTP/1.0 404")
+    session.cancel()
+    thread.join(30)
 
 
 def test_a_refusal_in_the_pasted_address_is_reported():
