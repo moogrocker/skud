@@ -1,6 +1,7 @@
 # Skud
 
 [![CI](https://github.com/moogrocker/skud/actions/workflows/ci.yml/badge.svg)](https://github.com/moogrocker/skud/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/skud)](https://pypi.org/project/skud/)
 
 **Keep your DJ playlists in sync with your crates.** Skud mirrors YouTube playlists, downloads
 the new tracks as 320 kbps MP3, and skips what you already own in Rekordbox.
@@ -56,10 +57,12 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
 # 2. Install Skud
-uv tool install git+https://github.com/moogrocker/skud
+uv tool install skud
 ```
 
-This installs from GitHub, so `git` must be installed. Open a new terminal and run `skud`: it works from any folder. Update later with `uv tool upgrade skud`.
+Open a new terminal and run `skud`: it works from any folder. To get the development version from GitHub
+instead of the latest release, use `uv tool install git+https://github.com/moogrocker/skud` (this one needs
+`git` installed). Update later with `uv tool upgrade skud`.
 
 If the terminal says `command not found: skud`, the folder where `uv` puts its commands is not in your
 `PATH` yet: run `uv tool update-shell`, then open a new terminal.

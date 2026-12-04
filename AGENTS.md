@@ -35,7 +35,8 @@ downloads to Rekordbox playlists). Python 3.12+, SQLite, Textual (the app), yt-d
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh          # uv (macOS/Linux); Windows: see the README
-uv tool install git+https://github.com/moogrocker/skud   # then open a new terminal
+uv tool install skud                                      # then open a new terminal
+# the development version instead (needs git): uv tool install git+https://github.com/moogrocker/skud
 ```
 
 ffmpeg and deno are shipped as Python wheels and used when the system has none. Update with
