@@ -2,7 +2,7 @@
 
 All notable changes to Skud. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.1.0] - 2026-12-04
+## [0.1.0] - 2026-12-05
 
 First public version.
 
