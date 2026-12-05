@@ -21,24 +21,24 @@ the new tracks as 320 kbps MP3, and skips what you already own in Rekordbox.
 ## What it looks like
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="A short tour of the Skud app" width="900">
+  <img src="https://raw.githubusercontent.com/moogrocker/skud/main/docs/images/demo.gif" alt="A short tour of the Skud app" width="900">
 </p>
 
 <p align="center">
-  <img src="docs/images/app.svg" alt="The Skud app: playlists on the left, their tracks and states on the right" width="900">
+  <img src="https://raw.githubusercontent.com/moogrocker/skud/main/docs/images/app.svg" alt="The Skud app: playlists on the left, their tracks and states on the right" width="900">
 </p>
 
 | | |
 |---|---|
-| <img src="docs/images/setup-welcome.svg" alt="First-run setup"> | <img src="docs/images/choose-playlists.svg" alt="Choosing which playlists to track"> |
+| <img src="https://raw.githubusercontent.com/moogrocker/skud/main/docs/images/setup-welcome.svg" alt="First-run setup"> | <img src="https://raw.githubusercontent.com/moogrocker/skud/main/docs/images/choose-playlists.svg" alt="Choosing which playlists to track"> |
 | The first-run setup. | Choosing which of your playlists to track. |
-| <img src="docs/images/review.svg" alt="Reviewing uncertain Rekordbox matches"> | <img src="docs/images/rekordbox-menu.svg" alt="The Rekordbox menu"> |
+| <img src="https://raw.githubusercontent.com/moogrocker/skud/main/docs/images/review.svg" alt="Reviewing uncertain Rekordbox matches"> | <img src="https://raw.githubusercontent.com/moogrocker/skud/main/docs/images/rekordbox-menu.svg" alt="The Rekordbox menu"> |
 | Reviewing uncertain Rekordbox matches. | The Rekordbox menu (`r`): skip what you own, review, send to playlists. |
-| <img src="docs/images/help.svg" alt="The key bindings"> | |
+| <img src="https://raw.githubusercontent.com/moogrocker/skud/main/docs/images/help.svg" alt="The key bindings"> | |
 | All the keys (`?` in the app, or Settings). | |
 
 <p align="center">
-  <img src="docs/images/settings.svg" alt="The settings: skip owned tracks, send downloads to Rekordbox playlists" width="700"><br>
+  <img src="https://raw.githubusercontent.com/moogrocker/skud/main/docs/images/settings.svg" alt="The settings: skip owned tracks, send downloads to Rekordbox playlists" width="700"><br>
   <em>Settings (<code>s</code>): turn the Rekordbox options on or off and choose where tracks go.</em>
 </p>
 
@@ -104,7 +104,7 @@ uses the YouTube Data API through **your own** Google Cloud project, so nothing 
 anyone else. The app walks you through it on screen, in the first-run setup or any time with the
 `g` key: the steps with links, the file Google lets you download (drag it into the window), then
 the sign-in in your browser. Without the app (over SSH, in a script), `skud setup --google` and
-`skud login` do the same in plain text. More in [docs/google-setup.md](docs/google-setup.md).
+`skud login` do the same in plain text. More in [docs/google-setup.md](https://github.com/moogrocker/skud/blob/main/docs/google-setup.md).
 
 ```bash
 skud login       # connect
@@ -177,7 +177,7 @@ skud to-rekordbox --apply    # add it: close Rekordbox first
 - **Tested with Rekordbox 6.8.2 on macOS only.** On another version it refuses unless you pass
   `--allow-untested-version`. Make your own backup of your library first in that case.
 
-Details, what changes in your library, and how to restore: [docs/rekordbox-write.md](docs/rekordbox-write.md).
+Details, what changes in your library, and how to restore: [docs/rekordbox-write.md](https://github.com/moogrocker/skud/blob/main/docs/rekordbox-write.md).
 
 ## Commands
 
@@ -211,7 +211,7 @@ the current one, `D` download all new (it asks first), `space` select, `f` show 
 ## Using a coding agent
 
 If you set Skud up or change it with a coding agent (Claude Code, Codex, Cursor...), point it at
-[AGENTS.md](AGENTS.md): commands, settings, how Skud is built, and what an agent must never do
+[AGENTS.md](https://github.com/moogrocker/skud/blob/main/AGENTS.md): commands, settings, how Skud is built, and what an agent must never do
 (for example, write to your Rekordbox library without a backup and a plan you have seen).
 
 ## Configuration
@@ -242,18 +242,18 @@ environment variable in capitals (`DOWNLOAD_ROOT`, ...), which wins over the fil
 | `HTTP Error 403` when downloading | `skud self-update`; if it persists, `skud setup --cookies` |
 | `Requested format is not available` | `skud doctor`, then `skud self-update` |
 | Downloads worked, then stopped | YouTube changed: `skud self-update` |
-| Asked to log in to Google every week | Publish your Google project, see [docs/google-setup.md](docs/google-setup.md) |
+| Asked to log in to Google every week | Publish your Google project, see [docs/google-setup.md](https://github.com/moogrocker/skud/blob/main/docs/google-setup.md) |
 | Not sure what is wrong | `skud doctor`, and paste its output in an issue |
 
 ## Privacy
 
 Skud keeps its database, settings and Google token on your computer (the token file is readable
 by you only). It talks to YouTube and Google, and to nobody else (`skud self-update` also reaches
-the package servers). No analytics, no account with us. The details: [PRIVACY.md](PRIVACY.md).
+the package servers). No analytics, no account with us. The details: [PRIVACY.md](https://github.com/moogrocker/skud/blob/main/PRIVACY.md).
 
 ## Security
 
-Found a security problem? Please report it privately, as explained in [SECURITY.md](SECURITY.md).
+Found a security problem? Please report it privately, as explained in [SECURITY.md](https://github.com/moogrocker/skud/blob/main/SECURITY.md).
 
 ## Legal
 
@@ -266,9 +266,9 @@ These names are trademarks of their owners.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Ideas that are not built yet, and need testing first,
-are in [docs/ideas-to-test.md](docs/ideas-to-test.md).
+See [CONTRIBUTING.md](https://github.com/moogrocker/skud/blob/main/CONTRIBUTING.md). Ideas that are not built yet, and need testing first,
+are in [docs/ideas-to-test.md](https://github.com/moogrocker/skud/blob/main/docs/ideas-to-test.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/moogrocker/skud/blob/main/LICENSE)
