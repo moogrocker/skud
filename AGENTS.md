@@ -135,6 +135,7 @@ and `skud login` do the same in plain text, for terminals without the app (SSH, 
 
 | Symptom | Do |
 |---|---|
+| `pip install skud` says `No matching distribution found` | The Python is older than 3.12 (macOS ships 3.9). Use `uv tool install skud`, which brings its own Python, or a recent Python in a virtual environment. |
 | Downloads fail with HTTP 403 or "format not available" | `skud self-update`; then `skud setup --cookies`. |
 | `skud doctor` warns yt-dlp is old | `skud self-update`. |
 | Google login stops working after a week | The app was left in "Testing": publish it (above), then `skud login`. |

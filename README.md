@@ -67,6 +67,25 @@ instead of the latest release, use `uv tool install git+https://github.com/moogr
 If the terminal says `command not found: skud`, the folder where `uv` puts its commands is not in your
 `PATH` yet: run `uv tool update-shell`, then open a new terminal.
 
+### Installing with pip instead
+
+`pip install skud` works too, as long as your Python is **3.12 or newer**. The Python that comes with
+macOS is older (3.9): with it, pip answers `No matching distribution found for skud`, which does not say
+that the Python is the problem. If you see that message, use `uv` as above (it brings its own Python), or
+install a recent Python first.
+
+Install it in a virtual environment rather than in your system Python: recent Linux and Homebrew Pythons
+refuse system-wide installs (`externally-managed-environment`).
+
+```bash
+python3 -m venv skud-env          # python3 must be 3.12 or newer
+skud-env/bin/pip install skud     # on Windows: skud-env\Scripts\pip install skud
+skud-env/bin/skud                 # on Windows: skud-env\Scripts\skud
+```
+
+Update with `pip install -U skud`. The command is only available while you use that environment's
+`bin` folder (or activate the environment): `uv tool install skud` avoids that.
+
 ## Quick start
 
 ```bash
